@@ -1,7 +1,7 @@
 package br.com.moonaudio.moonlightcontrol.shared
 
-/** Port the MoonLightControl server listens on unless configured otherwise. */
-const val DEFAULT_SERVER_PORT: Int = 8080
+/** Port the MoonLightControl server listens on unless configured otherwise (8080 until 2026-11-25). */
+const val DEFAULT_SERVER_PORT: Int = 23232
 
 /**
  * Where a MoonLightControl server is reached.
@@ -21,7 +21,7 @@ data class ServerAddress(
 
     val scheme: String get() = if (https) "https" else "http"
 
-    /** Web origin, e.g. `http://10.1.1.20:8080` or `http://[fe80::1]:8080` (no trailing slash). */
+    /** Web origin, e.g. `http://10.1.1.20:23232` or `http://[fe80::1]:23232` (no trailing slash). */
     val origin: String
         get() {
             val hostPart = if (':' in host) "[$host]" else host
@@ -34,7 +34,7 @@ data class ServerAddress(
 
     /**
      * Short text for lists: `10.1.1.20`, `stage-pi.local:9000`, `https://[fe80::1]`. The default
-     * port (8080) and `http://` are left out.
+     * port (23232) and `http://` are left out.
      */
     val label: String
         get() {

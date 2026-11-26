@@ -449,7 +449,7 @@ private class ConsoleWebViewClient(
     }
 }
 
-/** `https://10.1.1.20:8080/x` → `https://10.1.1.20:8080` (default ports omitted, like a browser). */
+/** `https://10.1.1.20:23232/x` → `https://10.1.1.20:23232` (default ports omitted, like a browser). */
 internal fun originOf(url: String?): String? {
     val uri = url?.let { runCatching { it.toUri() }.getOrNull() } ?: return null
     val scheme = uri.scheme?.lowercase() ?: return null

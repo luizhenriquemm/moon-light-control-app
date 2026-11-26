@@ -68,7 +68,7 @@ Google's reviewers):
 > online service of its own: it only connects to such a server on the same Wi-Fi.
 >
 > Without a server on the reviewer's network, the start screen can be reviewed: the recent servers
-> list, "Find servers" (scans the local Wi-Fi for servers on port 8080 and reports that none was
+> list, "Find servers" (scans the local Wi-Fi for servers on port 23232 and reports that none was
 > found), the address field (invalid addresses show an error; an unreachable address opens the error
 > screen with "Try again" / "Change server") and the About dialog (info button).
 >

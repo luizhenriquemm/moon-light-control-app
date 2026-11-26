@@ -5,19 +5,20 @@ Auto-loaded every session. Keep it short; details live in `docs/`.
 ## What it is
 An Android app (tablet first, landscape) that opens the **MoonLightControl** web interface full screen.
 MoonLightControl is a separate project: a DMX lighting server (Go, runs on a Raspberry Pi / mini PC)
-with a touch-first web UI served at `http://<host>:8080`. This app does **not** reimplement that UI: it is
+with a touch-first web UI served at `http://<host>:23232` (8080 until 2026-11-25). This app does **not** reimplement that UI: it is
 a native shell around a WebView ("option 1"), plus a **host registry**, because the server's IP changes
 between venues (church, rehearsal room, home…). Personal use first; to be published (GPL-3.0-or-later).
 
 Full brief, server facts and milestones: [docs/BRIEF.md](docs/BRIEF.md). Read it before working.
 
 ## Current state
-2026-11-17: milestones 1, 3 and 4 (discovery) done, milestone 2 partly (recent servers list).
+2026-11-25: milestones 1, 3 and 4 (discovery) done, milestone 2 partly (recent servers list).
 Start screen: recent servers (≤ 5), "Find servers" subnet scan, typed address. Console: full screen,
 screen kept on, error view, show export/import, self-signed HTTPS trust on first use, app bridge
-(logout / Change server). targetSdk 37 with `ACCESS_LOCAL_NETWORK`. Release 0.1.0 (versionCode 1)
-built, signed with the user's upload key and installed on the tablet; store assets/texts in
-docs/store. Next: the user's Play Console steps, screenshots — see docs/RELEASE.md.
+(logout / Change server). targetSdk 37 with `ACCESS_LOCAL_NETWORK`. Default server port **23232**
+(2026-11-25, was 8080). Release 0.2.0 (versionCode 2) built and signed with the user's upload key; 0.1.0
+is on the Play internal test. Store assets/texts/screenshots in docs/store. Next: the user's Play
+Console steps — see docs/RELEASE.md.
 
 ## Commands (Windows, Git Bash)
 New shells may lack the user env vars: prefix with

@@ -71,7 +71,7 @@ App-level state (not per host): `lastHostId` and whether the user left it explic
 
 ## 4. Facts about the server (the app must respect them)
 
-- Default port **8080**, listens on all interfaces, IPv4 and IPv6. Plain **HTTP by default**. Optional
+- Default port **23232** (8080 until 2026-11-25; the app follows: DECISIONS 2026-11-25), listens on all interfaces, IPv4 and IPv6. Plain **HTTP by default**. Optional
   HTTPS on the same port, often with a **self-signed** certificate (`sudo moonlightcontrol tls enable
   --self-signed`): ECDSA P-256, valid 2020-2049, names = the host's IPs, hostname, `hostname.local`,
   localhost. Hosts with avahi (Raspberry Pi OS) answer at `<hostname>.local`.

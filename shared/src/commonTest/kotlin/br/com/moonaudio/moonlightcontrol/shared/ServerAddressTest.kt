@@ -23,13 +23,13 @@ class ServerAddressTest {
 
     @Test
     fun ipv4WithDefaults() {
-        assertEquals(ServerAddress(https = false, host = "10.1.1.20", port = 8080), valid("10.1.1.20"))
-        assertEquals("http://10.1.1.20:8080/", rootUrl("10.1.1.20"))
+        assertEquals(ServerAddress(https = false, host = "10.1.1.20", port = 23232), valid("10.1.1.20"))
+        assertEquals("http://10.1.1.20:23232/", rootUrl("10.1.1.20"))
     }
 
     @Test
     fun surroundingSpacesAreIgnored() {
-        assertEquals("http://10.1.1.20:8080/", rootUrl("  10.1.1.20 \t"))
+        assertEquals("http://10.1.1.20:23232/", rootUrl("  10.1.1.20 \t"))
     }
 
     @Test
@@ -39,35 +39,35 @@ class ServerAddressTest {
 
     @Test
     fun schemeWithoutPortStillUsesServerDefaultPort() {
-        assertEquals("http://10.1.1.20:8080/", rootUrl("http://10.1.1.20"))
-        assertEquals("https://10.1.1.20:8080/", rootUrl("https://10.1.1.20"))
-        assertEquals("https://10.1.1.20:8080/", rootUrl("HTTPS://10.1.1.20"))
+        assertEquals("http://10.1.1.20:23232/", rootUrl("http://10.1.1.20"))
+        assertEquals("https://10.1.1.20:23232/", rootUrl("https://10.1.1.20"))
+        assertEquals("https://10.1.1.20:23232/", rootUrl("HTTPS://10.1.1.20"))
     }
 
     @Test
     fun pathQueryAndFragmentAreDropped() {
-        assertEquals("http://10.1.1.20:8080/", rootUrl("10.1.1.20/"))
+        assertEquals("http://10.1.1.20:23232/", rootUrl("10.1.1.20/"))
         assertEquals("http://10.1.1.20:9000/", rootUrl("http://10.1.1.20:9000/#/faders"))
-        assertEquals("http://10.1.1.20:8080/", rootUrl("10.1.1.20?x=1"))
+        assertEquals("http://10.1.1.20:23232/", rootUrl("10.1.1.20?x=1"))
     }
 
     @Test
     fun hostnamesAreLowerCased() {
-        assertEquals("http://stage-pi.local:8080/", rootUrl("Stage-Pi.LOCAL"))
-        assertEquals("http://localhost:8080/", rootUrl("localhost"))
-        assertEquals("http://stage-pi.local:8080/", rootUrl("stage-pi.local."))
+        assertEquals("http://stage-pi.local:23232/", rootUrl("Stage-Pi.LOCAL"))
+        assertEquals("http://localhost:23232/", rootUrl("localhost"))
+        assertEquals("http://stage-pi.local:23232/", rootUrl("stage-pi.local."))
     }
 
     @Test
     fun bareIpv6() {
         assertEquals("fe80::1", valid("fe80::1").host)
-        assertEquals("http://[fe80::1]:8080/", rootUrl("fe80::1"))
+        assertEquals("http://[fe80::1]:23232/", rootUrl("fe80::1"))
     }
 
     @Test
     fun bracketedIpv6WithPort() {
         assertEquals("http://[fe80::1]:9000/", rootUrl("[fe80::1]:9000"))
-        assertEquals("https://[2001:db8::7]:8080/", rootUrl("https://[2001:db8::7]"))
+        assertEquals("https://[2001:db8::7]:23232/", rootUrl("https://[2001:db8::7]"))
     }
 
     @Test
@@ -86,7 +86,7 @@ class ServerAddressTest {
         assertEquals("http://10.1.1.20", valid("10.1.1.20:80").origin)
         assertEquals("https://10.1.1.20", valid("https://10.1.1.20:443").origin)
         assertEquals("https://10.1.1.20:80", valid("https://10.1.1.20:80").origin)
-        assertEquals("http://10.1.1.20:8080", valid("10.1.1.20").origin)
+        assertEquals("http://10.1.1.20:23232", valid("10.1.1.20").origin)
     }
 
     @Test
@@ -156,6 +156,16 @@ class ServerAddressTest {
         assertEquals(null, ServerAddress.fromParts(false, "[fe80::1]", 8080))
         assertEquals(null, ServerAddress.fromParts(false, "10.1.1.20", 0))
         assertEquals(null, ServerAddress.fromParts(false, "", 8080))
+    }
+
+    @Test
+    fun defaultPortIs23232AndTheOldPortStillWorksWhenTyped() {
+        assertEquals(23232, DEFAULT_SERVER_PORT)
+        assertEquals(23232, valid("10.1.1.20").port)
+        // Servers older than 2026-11-25 listened on 8080: typing the port still reaches them.
+        assertEquals("http://10.1.1.20:8080/", rootUrl("10.1.1.20:8080"))
+        assertEquals("10.1.1.20:8080", valid("10.1.1.20:8080").label)
+        assertEquals("10.1.1.20", valid("10.1.1.20:23232").label)
     }
 
     @Test

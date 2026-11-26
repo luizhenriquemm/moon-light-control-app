@@ -24,7 +24,7 @@ When answered, record the answer in DECISIONS.md and remove it from here.
 - Phones: on a lighting Wi-Fi without internet while mobile data is on, Android may route the WebView's
   traffic through mobile data (default network). Discovery already binds to the Wi-Fi network; the
   console may need `bindProcessToNetwork`. Check on a phone.
-- Discovery only finds servers on port 8080 in the device's /24. For the server repo (not this one):
+- Discovery only finds servers on the default port (23232) in the device's /24. For the server repo (not this one):
   an mDNS/DNS-SD advertisement and/or a product field in `/api/v1/health` (e.g.
   `"product":"moonlightcontrol"`) would make discovery simpler and unambiguous.
 - Release (see docs/RELEASE.md): 12 testers for 14 days (privacy policy live at

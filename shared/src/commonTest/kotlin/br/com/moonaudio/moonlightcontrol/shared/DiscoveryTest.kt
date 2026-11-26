@@ -86,7 +86,7 @@ class DiscoveryTest {
         )
         assertEquals(listOf("10.1.1.7", "10.1.1.200"), result.map { it.address.host })
         assertEquals(listOf("10.1.1.200", "10.1.1.7"), found) // reported as they answer
-        assertEquals(ServerAddress(false, "10.1.1.200", 8080), result[1].address)
+        assertEquals(ServerAddress(false, "10.1.1.200", 23232), result[1].address)
         assertEquals(health, result[1].health)
     }
 

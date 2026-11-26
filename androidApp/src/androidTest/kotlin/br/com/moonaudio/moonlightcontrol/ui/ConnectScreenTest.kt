@@ -41,7 +41,7 @@ class ConnectScreenTest {
         compose.onNodeWithTag(ConnectScreenTags.ADDRESS).performTextInput("10.1.1.20")
         compose.onNodeWithTag(ConnectScreenTags.OPEN).performClick()
 
-        assertEquals(listOf("http://10.1.1.20:8080/"), opened.map { it.rootUrl })
+        assertEquals(listOf("http://10.1.1.20:23232/"), opened.map { it.rootUrl })
         errorNode().assertDoesNotExist()
     }
 

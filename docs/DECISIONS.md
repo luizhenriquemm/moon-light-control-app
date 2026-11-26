@@ -114,3 +114,8 @@ Append-only: date — decision (rationale). Superseded decisions stay, with a la
   repository made public by the user (GPL source link in About). Google's reviewers get an
   explanation only ("App access" text in docs/store/listing.md), no demo server.
 - 2026-11-17 — The server repository stays private; the reviewers' "App access" text only covers the app's own screens and names contato@moonaudio.com.br.
+- 2026-11-25 — **Default server port 23232** (follows the server repo's change of the same day; was
+  8080): `DEFAULT_SERVER_PORT` is used for typed addresses without a port and by "Find servers" (which
+  now scans only 23232). Servers still on 8080 are reached by typing `:8080`; recent entries saved with
+  8080 keep it (shown as `host:8080`, removable). Release 0.2.0 (versionCode 2). Store texts and the
+  privacy policy (re-dated 2026-11-25) mention 23232 — the published page must be updated.

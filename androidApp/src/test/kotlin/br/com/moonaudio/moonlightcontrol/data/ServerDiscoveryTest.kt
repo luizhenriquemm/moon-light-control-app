@@ -45,6 +45,6 @@ class ServerDiscoveryTest {
         assertEquals(found.map { it.address.host }.toSet(), reported.toSet())
         assertEquals("each host is probed once", probed.size, probed.toSet().size)
         assertEquals(253 + 1, probed.size)
-        assertTrue(found.all { it.address.port == 8080 && !it.address.https && it.health == health })
+        assertTrue(found.all { it.address.port == 23232 && !it.address.https && it.health == health })
     }
 }

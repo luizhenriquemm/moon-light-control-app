@@ -20,7 +20,7 @@
     <string name="discover_title">Servers on this network</string>
     <string name="discover_button">Find servers</string>
     <string name="discover_scanning">Searching %1$s…</string>
-    <string name="discover_none">No server found. Check that this device is on the same Wi-Fi as the server and that the server uses port 8080.</string>
+    <string name="discover_none">No server found. Check that this device is on the same Wi-Fi as the server and that the server uses port 23232.</string>
     <string name="discover_no_network">Connect to the lighting network’s Wi-Fi to find servers.</string>
     <string name="discover_version">Version %1$s</string>
 

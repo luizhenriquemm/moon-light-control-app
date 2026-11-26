@@ -14,7 +14,8 @@ Publisher: the user as an individual (personal Play Console account). Package
       (debug-key-signed copy): discovery, open server, recent list, bridge "Change server".
 - [x] `./gradlew bundleRelease` → `androidApp/build/outputs/bundle/release/androidApp-release.aab`
       (versionCode 1, versionName 0.1.0), signed and verified; signed APK installed on the tablet.
-      Bump `versionCode` for every upload.
+      Bump `versionCode` for every upload. 2026-11-25: 0.2.0 (versionCode 2) — default port 23232;
+      republish the privacy policy (it names the port).
 - [x] `LICENSE` (GPL-3.0 text) in the repo; "About" dialog (info button on the start screen):
       version, license, source link, © Moon Audio.
 - [x] App repository is public (the About dialog links to it).

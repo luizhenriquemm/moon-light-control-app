@@ -67,3 +67,10 @@
   universes — sidebar navigation only, no lighting changes; blackout left as the user had it) and 2
   on the phone emulator (start screen with 10.0.2.2 found, console login), saved in
   docs/store/screenshots/. Privacy policy live at moonaudio.com.br/moonlightcontrol/privacidade.html.
+
+## 2026-11-25 — Port 23232
+- Server default port moved to 23232 (server repo). App: default port + discovery 23232, strings,
+  tests (+1: old `:8080` still accepted), store texts, privacy policy. Release 0.2.0 (versionCode 2)
+  bundle built and signed; 63 unit tests, 43 device tests (API 37 emulator; tablet not attached), lint
+  clean. Not tested live: the PC server was off. To do by the user: upload the new .aab, republish
+  the privacy policy.
