@@ -150,4 +150,14 @@ class AppBridgeTest {
         assertEquals("off", BluetoothMidiState.OFF.wire)
         assertEquals("denied", BluetoothMidiState.DENIED.wire)
     }
+
+    @Test
+    fun midiBackgroundFeatureAndStoppedMessage() {
+        assertEquals(
+            listOf("logout", "switchHost", "midi", "midiBluetooth", "midiBackground"),
+            AppBridge.features(midi = true, midiBluetooth = true, midiBackground = true),
+        )
+        assertEquals(listOf("logout", "switchHost"), AppBridge.features(midi = false, midiBackground = true))
+        assertEquals("""{"v":1,"type":"midiStopped","reason":"user"}""", AppBridge.midiStopped("user"))
+    }
 }

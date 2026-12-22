@@ -19,7 +19,7 @@ Moon Light Control é o app oficial para usar o MoonLightControl, um servidor de
 • Tela cheia e tela sempre ligada enquanto o console está aberto.
 • Faders com vários dedos ao mesmo tempo, cenas, fixtures, universos e shows: tudo o que o console do seu servidor oferece.
 • Exportar e importar shows.
-• Controladores MIDI (pads e knobs) pelo USB-C ou por Bluetooth, configurados na tela de MIDI do servidor.
+• Controladores MIDI (pads e knobs) pelo USB-C ou por Bluetooth, configurados na tela de MIDI do servidor. Continuam funcionando com outro app na frente (um mixer, por exemplo) e com a tela apagada.
 • HTTPS com certificado próprio do servidor: você confirma uma vez e o app avisa se o certificado mudar.
 • Funciona sem internet, numa rede de iluminação isolada.
 
@@ -45,7 +45,7 @@ Moon Light Control is the app for MoonLightControl, a DMX lighting server that r
 • Full screen, and the screen stays on while the console is open.
 • Multi-touch faders, scenes, fixtures, universes and shows: everything your server's console offers.
 • Export and import shows.
-• MIDI controllers (pads and knobs) by USB-C or Bluetooth, set up on the server's MIDI screen.
+• MIDI controllers (pads and knobs) by USB-C or Bluetooth, set up on the server's MIDI screen. They keep working with another app in front (a mixer, for example) and with the screen off.
 • HTTPS with the server's own certificate: confirm it once, and the app warns you if it ever changes.
 • Works without internet, on an isolated lighting network.
 

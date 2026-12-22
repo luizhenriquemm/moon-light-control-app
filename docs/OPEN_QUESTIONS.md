@@ -18,6 +18,17 @@ When answered, record the answer in DECISIONS.md and remove it from here.
   retrying quietly, `connected:false`).
 - With USB and Bluetooth both connected, the SMC-PAD shows as two ports and each pad probably arrives
   twice (once per transport). The user said not to merge names; decide whether the server should warn.
+- MIDI behind other apps (0.6.0): checked on the real tablet by the user (2026-12-22: "worked well").
+  Still to watch in real use (long shows): Chromium throttling the hidden page's timers (the web
+  UI's WebSocket reconnect), Samsung battery optimization (if reading stops after a while: Settings →
+  Battery → Background usage limits → "Never sleeping apps", or "Unrestricted" for the app).
+- For the server repo: turn "use this device's controllers" off on `midiStopped`, explain the background
+  notification on the MIDI screen, keep MIDI and the WebSocket working with the page hidden — handoff
+  prompt in docs/server-handoff/midi-background.md.
+- Play Console for 0.6.0: declare the foreground service type "connected device" (App content →
+  Foreground service permissions: what it does, why the user notices it, and a short video of the
+  notification while another app is in front); republish the privacy policy (background/notification
+  paragraph). Data safety unchanged.
 - Store/policy for 0.5.0: republish the privacy policy (MIDI and Bluetooth paragraphs added); Data
   safety stays "no data collected" (controller names/addresses and MIDI messages go only to the user's
   own server); Android's "Nearby devices" permission text is the system's and cannot be changed.

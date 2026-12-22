@@ -20,6 +20,11 @@ Publisher: the user as an individual (personal Play Console account). Package
       2026-12-22: 0.4.0 (versionCode 4) — MIDI controllers part A (feature "midi"); checked on the tablet.
       2026-12-22: 0.5.0 (versionCode 5) — Bluetooth MIDI (feature "midiBluetooth"); republish the privacy
       policy (MIDI/Bluetooth added). Data safety unchanged (no data collected).
+      2026-12-22: 0.6.0 (versionCode 6) — MIDI keeps working behind other apps (feature
+      "midiBackground", foreground service "connectedDevice"). Play Console: App content →
+      Foreground service permissions → declare "Connected device" (MIDI controllers read for the
+      user's lighting server while another app is in front; visible notification with Stop; video
+      link required). Republish the privacy policy (notification/background paragraph).
 - [x] `LICENSE` (GPL-3.0 text) in the repo; "About" dialog (info button on the start screen):
       version, license, source link, © Moon Audio.
 - [x] App repository is public (the About dialog links to it).

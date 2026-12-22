@@ -194,8 +194,26 @@ transports raw messages; the server interprets them (mappings live on the server
   SMC-PAD over USB plays everything on ports 0 and 1) is heard once: a message identical to one from
   another port of the same controller within 50 ms is a copy and is dropped; messages from the same
   port are never dropped (decided with the user, 2026-12-22).
-- App in the background: reading stops and the page gets `midiPorts []` (the server releases what was
-  held); back in the foreground the app reads again and sends the real list.
+- App in the background: see `"midiBackground"` below. Without it (or when Android refuses it), reading
+  stops and the page gets `midiPorts []` (the server releases what was held); back in the foreground the
+  app reads again and sends the real list.
+
+#### MIDI behind other apps — feature `"midiBackground"` (app 0.6.0; server side: docs/server-handoff/midi-background.md)
+
+So the controllers keep working while another app (e.g. Mixing Station) is in front, and with the screen
+off. Between `midiStart` and `midiStop` the app runs an Android foreground service (type
+`connectedDevice`) with a permanent notification ("Controllers in use: SMC-PAD", button **Stop**), keeps
+the CPU and Wi-Fi awake only while it is in the background, and keeps reading: the page gets nothing
+special when the app goes to the background. `hello` lists `"midiBackground"` only together with `"midi"`.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| app → web | `{"v":1,"type":"midiStopped","reason":"user"}` | the user pressed **Stop** in the notification. The app has closed everything and sent `midiPorts []` just before; it reads nothing more until the next `midiStart`. The web UI turns "Use this device's controllers" off (and remembers it, as if the user had turned it off there). `reason` is `"user"` for now; treat unknown reasons the same way. |
+
+- The notification permission is asked once (Android 13+); refused, the service still runs (Android only
+  hides the notification). If Android refuses to start the service, the old behavior applies (pause and
+  `midiPorts []` in the background).
+- Leaving the console, `midiStop`, a reload and a dead renderer stop the service as they stop reading.
 
 #### Bluetooth LE MIDI controllers — feature `"midiBluetooth"` (part B, app 0.5.0; the server's "Bluetooth on this device" card is being built)
 
@@ -215,7 +233,7 @@ has Bluetooth LE, MIDI and companion device setup.
 | web → app | `{"v":1,"type":"midiBluetoothForget","id":"FE:9B:A7:A0:1A:8D"}` | close, forget, remove the companion association; an invalid address is ignored |
 
 - List/Add/Forget work without `midiStart`; connecting happens only between `midiStart` and `midiStop`
-  (and not in the background). The `name` is the one in `midiPorts` while connected (unique among the
+  (in the background only while `"midiBackground"` keeps reading). The `name` is the one in `midiPorts` while connected (unique among the
   remembered controllers). A controller on USB and Bluetooth at once is two ports with different names
   (SMC-PAD: "SINCO" over USB, "SMC-PAD" over Bluetooth): not merged, on purpose.
 

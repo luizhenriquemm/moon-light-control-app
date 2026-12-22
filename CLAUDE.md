@@ -21,9 +21,10 @@ Servers use **HTTPS by default** since 2026-12-21: the app asks each server how 
 by itself. MIDI controllers: part A (feature "midi": USB and any controller Android offers; copies
 mirrored across a controller's ports dropped) and part B (feature "midiBluetooth": BLE MIDI found with
 Android's companion picker, remembered, reconnected) checked on the tablet with the user; release 0.5.0
-(versionCode 5) built and signed. Next: the server's "Bluetooth on this device" card (server repo; prompt in
-docs/server-handoff/bluetooth-card.md), then
-redo part B's tablet steps with it — see docs/OPEN_QUESTIONS.md and docs/RELEASE.md.
+committed. 0.6.0 (feature "midiBackground"): MIDI keeps being read behind other apps and with the screen off
+(foreground service with a Stop notification, only while reading; Stop → new message `midiStopped`); checked
+on the tablet by the user, 0.6.0 (versionCode 6) built and signed. Server handoffs: docs/server-handoff/bluetooth-card.md, midi-background.md —
+see docs/OPEN_QUESTIONS.md and docs/RELEASE.md.
 
 ## Commands (Windows, Git Bash)
 New shells may lack the user env vars: prefix with

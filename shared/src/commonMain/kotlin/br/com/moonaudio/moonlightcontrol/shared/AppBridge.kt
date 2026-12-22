@@ -22,10 +22,11 @@ object AppBridge {
      * Features announced in `hello`: the web UI shows the matching options only. "midi" only when
      * the device can read MIDI controllers (Android's FEATURE_MIDI).
      */
-    fun features(midi: Boolean, midiBluetooth: Boolean = false): List<String> =
+    fun features(midi: Boolean, midiBluetooth: Boolean = false, midiBackground: Boolean = false): List<String> =
         listOf("logout", "switchHost") +
             (if (midi) listOf("midi") else emptyList()) +
-            (if (midi && midiBluetooth) listOf("midiBluetooth") else emptyList())
+            (if (midi && midiBluetooth) listOf("midiBluetooth") else emptyList()) +
+            (if (midi && midiBackground) listOf("midiBackground") else emptyList())
 
     /** Messages the app reacts to. */
     sealed interface Incoming {
@@ -112,6 +113,19 @@ object AppBridge {
         ),
     ).toString()
 
+    /**
+     * The app stopped reading by itself ([reason] "user": the "Stop" button of its notification),
+     * after a `midiPorts []`. The web UI turns "use this device's controllers" off (and remembers it);
+     * the app reads nothing until the next `midiStart`.
+     */
+    fun midiStopped(reason: String): String = JsonObject(
+        mapOf(
+            "v" to JsonPrimitive(PROTOCOL),
+            "type" to JsonPrimitive("midiStopped"),
+            "reason" to JsonPrimitive(reason),
+        ),
+    ).toString()
+
     /** The Bluetooth controllers this app remembers, and the Bluetooth state. */
     fun midiBluetooth(status: BluetoothMidiStatus): String = JsonObject(
         mapOf(
@@ -136,5 +150,6 @@ object AppBridge {
         is MidiOutgoing.Ports -> midiPorts(item.names)
         is MidiOutgoing.Message -> midi(item.port, item.data)
         is MidiOutgoing.Bluetooth -> midiBluetooth(item.status)
+        is MidiOutgoing.Stopped -> midiStopped(item.reason)
     }
 }

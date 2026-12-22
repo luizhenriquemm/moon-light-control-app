@@ -8,6 +8,8 @@ import br.com.moonaudio.moonlightcontrol.shared.AppBridge
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidi
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidiState
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidiStatus
+import br.com.moonaudio.moonlightcontrol.shared.MidiBackgroundRules
+import br.com.moonaudio.moonlightcontrol.shared.MidiKeepAlive
 import br.com.moonaudio.moonlightcontrol.shared.MidiOutbox
 import br.com.moonaudio.moonlightcontrol.shared.MidiOutgoing
 import br.com.moonaudio.moonlightcontrol.shared.MidiSession
@@ -29,10 +31,13 @@ class MidiBridge(
     source: MidiSource,
     /** Bluetooth controllers (feature "midiBluetooth"), when the device can. */
     private val bluetooth: BluetoothMidi? = null,
+    /** Keeps reading alive behind another app (feature "midiBackground"); null = pause instead. */
+    keepAlive: MidiKeepAlive? = null,
     private val handler: Handler = Handler(Looper.getMainLooper()),
 ) : MidiSink {
 
     private val session = MidiSession(source, this)
+    private val background = MidiBackgroundRules(keepAlive ?: NoKeepAlive)
 
     /** The app went to the background while reading: read again when it comes back. */
     private var pausedReading = false
@@ -67,6 +72,7 @@ class MidiBridge(
                 forwarding = true
                 pausedReading = false
                 session.start()
+                background.readingStarted()
                 bluetooth?.let {
                     it.startReading()
                     sendBluetooth(it.status)
@@ -107,19 +113,36 @@ class MidiBridge(
         reply = null
     }
 
-    /** Background: stop reading (Bluetooth connections closed too); the page gets `midiPorts []`. */
-    fun pause() {
-        if (!session.isReading) return
+    /**
+     * The app is no longer visible. With the keep-alive running, reading goes on (another app can be
+     * in front); without it, reading pauses (Bluetooth closed too) and the page gets `midiPorts []`.
+     */
+    fun onBackground() {
+        if (!background.wentToBackground() || !session.isReading) return
         pausedReading = true
         bluetooth?.stopReading()
         session.pause()
     }
 
-    fun resume() {
+    /** The app is visible again: read again if [onBackground] paused. */
+    fun onForeground() {
+        background.cameToForeground()
         if (!pausedReading) return
         pausedReading = false
         session.resume()
         bluetooth?.startReading()
+    }
+
+    /**
+     * "Stop" in the notification: the page gets `midiPorts []` then `midiStopped` (it turns this
+     * device's controllers off), and nothing is read until the next `midiStart`.
+     */
+    fun stopRequestedByUser() {
+        if (!forwarding) return
+        stopReading()
+        // Straight to the page, in this order, after anything already sent.
+        post(MidiOutgoing.Ports(emptyList()))
+        post(MidiOutgoing.Stopped("user"))
     }
 
     private fun stopReading() {
@@ -128,9 +151,13 @@ class MidiBridge(
         synchronized(lock) { outbox.clear() }
         session.stop()
         bluetooth?.stopReading()
+        background.readingStopped()
     }
 
-    override fun ports(names: List<String>) = enqueue(MidiOutgoing.Ports(names))
+    override fun ports(names: List<String>) {
+        background.portsChanged(names)
+        enqueue(MidiOutgoing.Ports(names))
+    }
 
     override fun message(port: String, data: IntArray) = enqueue(MidiOutgoing.Message(port, data))
 
@@ -154,8 +181,22 @@ class MidiBridge(
         // The proxy only exists when the bridge is installed, which needs this feature.
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         for (item in items) {
-            // MIDI data only while reading; the Bluetooth list whenever the page asks or it changes.
-            if (item is MidiOutgoing.Bluetooth || forwarding) proxy.postMessage(AppBridge.encode(item))
+            // MIDI data only while reading (a late byte after a stop is dropped); the Bluetooth list
+            // whenever the page asks or it changes.
+            if (forwarding || item is MidiOutgoing.Bluetooth) proxy.postMessage(AppBridge.encode(item))
         }
+    }
+
+    private fun post(item: MidiOutgoing) {
+        val proxy = reply ?: return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        proxy.postMessage(AppBridge.encode(item))
+    }
+
+    private object NoKeepAlive : MidiKeepAlive {
+        override fun start() = false
+        override fun update(ports: List<String>) = Unit
+        override fun background(on: Boolean) = Unit
+        override fun stop() = Unit
     }
 }

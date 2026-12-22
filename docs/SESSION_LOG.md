@@ -117,3 +117,22 @@
   read the page too early under load. Gates on the tablet: 168 unit + 62 device tests, lint clean;
   0.5.0 (versionCode 5) built and signed.
 - Handoff prompt for the server repo written: docs/server-handoff/bluetooth-card.md (Bluetooth card + doubled USB messages).
+
+## 2026-12-22 — MIDI behind other apps (0.6.0)
+- User's need: Mixing Station in front (audio) while the SMC-PAD drives the lights; also screen off.
+  Plan agreed: foreground service only while reading, Stop button, Stop tells the page (contract change
+  allowed: `midiStopped`; handoff docs/server-handoff/midi-background.md).
+- Shared: `MidiKeepAlive`, `MidiBackgroundRules` (+6 tests), `AppBridge.features(midiBackground)` and
+  `midiStopped` (+1 test). Android: `MidiKeepAliveService` + `AndroidMidiKeepAlive` (notification with
+  Stop, wake/Wi-Fi locks only while hidden), `MidiBridge` (`onBackground`/`onForeground`/
+  `stopRequestedByUser`), console wiring (notification permission, renderer priority), manifest
+  permissions and service, strings en/pt-BR, notification icon. Page tests: reading goes on behind
+  another app with the keep-alive; pauses without it; Stop → `midiPorts []` then `midiStopped`, nothing
+  after.
+- Docs: BRIEF §6, DECISIONS, OPEN_QUESTIONS (tablet check, Samsung battery, Play Console foreground
+  service declaration), RELEASE, privacy policy and listing (background paragraph). 0.6.0 (versionCode 6)
+  built and signed; 175 unit tests, lint clean.
+- First device run on the tablet: the tablet went to sleep mid-run (lock screen), so every test after
+  that failed with "No compose hierarchies". Rerun unlocked: 65/65 device tests pass on the tablet;
+  debug build installed. Real check by the user on the tablet (Mixing Station in front, screen off,
+  Stop): worked well. Next: commit, upload 0.6.0 (foreground service declaration in Play Console).

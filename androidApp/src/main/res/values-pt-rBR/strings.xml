@@ -48,6 +48,11 @@
     <string name="about_copyright">© 2026 Moon Audio</string>
     <string name="about_close">Fechar</string>
 
+    <string name="midi_keepalive_channel">Controladores MIDI</string>
+    <string name="midi_keepalive_active">Controladores em uso: %1$s</string>
+    <string name="midi_keepalive_waiting">Esperando controladores MIDI</string>
+    <string name="midi_keepalive_stop">Parar</string>
+
     <string name="local_network_denied">O Moon Light Control precisa de acesso à rede local para chegar ao servidor. Permita “Dispositivos por perto” nas configurações do app.</string>
     <string name="open_app_settings">Abrir configurações</string>
 </resources>

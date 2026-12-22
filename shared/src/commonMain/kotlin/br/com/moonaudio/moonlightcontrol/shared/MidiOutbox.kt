@@ -13,6 +13,9 @@ sealed interface MidiOutgoing {
 
     /** The Bluetooth controllers and state (`midiBluetooth`): sent also while not reading. */
     data class Bluetooth(val status: BluetoothMidiStatus) : MidiOutgoing
+
+    /** The app stopped reading by itself (`midiStopped`). */
+    data class Stopped(val reason: String) : MidiOutgoing
 }
 
 /**

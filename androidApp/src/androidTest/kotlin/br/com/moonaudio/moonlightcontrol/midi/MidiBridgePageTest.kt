@@ -11,7 +11,9 @@ import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidi
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidiDeviceStatus
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidiState
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidiStatus
+import androidx.lifecycle.Lifecycle
 import br.com.moonaudio.moonlightcontrol.shared.MidiDeviceDescription
+import br.com.moonaudio.moonlightcontrol.shared.MidiKeepAlive
 import br.com.moonaudio.moonlightcontrol.shared.MidiHandle
 import br.com.moonaudio.moonlightcontrol.shared.MidiSource
 import br.com.moonaudio.moonlightcontrol.testutil.TestResponse
@@ -85,6 +87,16 @@ private class FakeBluetooth : BluetoothMidi {
         devices.removeAll { it.id == id }
         onChange?.invoke()
     }
+}
+
+/** A fake keep-alive: records what the app asks; [allow] = whether the platform lets it start. */
+private class FakeKeepAlive(val allow: Boolean = true) : MidiKeepAlive {
+    val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+    var onStop: (() -> Unit)? = null
+    override fun start(): Boolean { events += "start"; return allow }
+    override fun update(ports: List<String>) { events += "ports $ports" }
+    override fun background(on: Boolean) { events += "background $on" }
+    override fun stop() { events += "stop" }
 }
 
 /**
@@ -172,7 +184,13 @@ class MidiBridgePageTest {
     private fun JSONObject.ports() = getJSONArray("ports").let { a -> (0 until a.length()).map { a.getString(it) } }
     private fun JSONObject.data() = getJSONArray("data").let { a -> (0 until a.length()).map { a.getInt(it) } }
 
-    private fun open(source: PageFakeSource?, url: String, origin: String?, bluetooth: BluetoothMidi? = null) {
+    private fun open(
+        source: PageFakeSource?,
+        url: String,
+        origin: String?,
+        bluetooth: BluetoothMidi? = null,
+        keepAlive: FakeKeepAlive? = null,
+    ) {
         compose.setContent {
             MoonLightTheme {
                 ConsoleScreen(
@@ -181,9 +199,74 @@ class MidiBridgePageTest {
                     onExit = {},
                     midiSourceFactory = { source },
                     bluetoothMidiFactory = { bluetooth },
+                    midiKeepAliveFactory = { onStop -> keepAlive?.also { it.onStop = onStop } },
                 )
             }
         }
+    }
+
+    private fun toBackground() = compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+    private fun toForeground() = compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+    @Test
+    fun withTheKeepAliveReadingGoesOnBehindAnotherApp() {
+        val source = PageFakeSource()
+        source.plug("1", "SINCO")
+        val keepAlive = FakeKeepAlive()
+        val server = server()
+        open(source, server.origin + "/", server.origin, keepAlive = keepAlive)
+        waitForLog { l -> l.any { it.type() == "midiPorts" && it.ports() == listOf("SINCO") } }
+        assertTrue(js("JSON.stringify(window.hello.features)").contains("midiBackground"))
+        assertTrue(keepAlive.events.contains("start"))
+
+        toBackground()
+        compose.waitUntil(5_000) { keepAlive.events.contains("background true") }
+        assertTrue("reading goes on", source.watching)
+        source.play("1", 0x90, 36, 100)
+        toForeground()
+        waitForLog { l -> l.any { it.type() == "midi" } }
+        assertTrue("no [] while in the background", log().none { it.type() == "midiPorts" && it.ports().isEmpty() })
+        assertTrue(keepAlive.events.contains("background false"))
+    }
+
+    @Test
+    fun withoutTheKeepAliveBackgroundStillPauses() {
+        val source = PageFakeSource()
+        source.plug("1", "SINCO")
+        val server = server()
+        open(source, server.origin + "/", server.origin, keepAlive = FakeKeepAlive(allow = false))
+        waitForLog { l -> l.any { it.type() == "midiPorts" && it.ports() == listOf("SINCO") } }
+        toBackground()
+        compose.waitUntil(5_000) { !source.watching }
+        toForeground()
+        compose.waitUntil(10_000) { source.watching }
+        waitForLog { l -> l.count { it.type() == "midiPorts" && it.ports() == listOf("SINCO") } >= 2 }
+        assertTrue(log().any { it.type() == "midiPorts" && it.ports().isEmpty() })
+    }
+
+    @Test
+    fun stopInTheNotificationTellsThePageAndStops() {
+        val source = PageFakeSource()
+        source.plug("1", "SINCO")
+        val keepAlive = FakeKeepAlive()
+        val server = server()
+        open(source, server.origin + "/", server.origin, keepAlive = keepAlive)
+        waitForLog { l -> l.any { it.type() == "midiPorts" && it.ports() == listOf("SINCO") } }
+
+        compose.runOnUiThread { keepAlive.onStop!!.invoke() }
+        waitForLog { l -> l.any { it.type() == "midiStopped" } }
+        val tail = log().takeLast(2)
+        assertEquals("midiPorts", tail[0].type())
+        assertEquals(0, tail[0].ports().size)
+        assertEquals("midiStopped", tail[1].type())
+        assertEquals("user", tail[1].getString("reason"))
+        assertTrue(!source.watching)
+        assertTrue(keepAlive.events.contains("stop"))
+
+        val before = log().size
+        source.play("1", 0x90, 36, 100)
+        Thread.sleep(700)
+        assertEquals("nothing after midiStopped", before, log().size)
     }
 
     private fun JSONObject.deviceIds() = getJSONArray("devices").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") } }

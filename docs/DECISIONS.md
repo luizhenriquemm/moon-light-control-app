@@ -185,3 +185,20 @@ Append-only: date — decision (rationale). Superseded decisions stay, with a la
   over BLE, no copies), pads/knobs as over USB, controller off/on and app restart reconnect within ~5 s,
   Bluetooth off → `state:"off"`, on → reconnect; USB plugged while BLE connected → two ports ("SMC-PAD",
   "SINCO"); forget → closed, gone, association removed, no reconnect.
+- 2026-12-22 — **MIDI behind other apps (0.6.0)**, feature `"midiBackground"` (user's request: Mixing
+  Station in front for audio while the SMC-PAD drives the lights; also with the screen off). The user
+  chose: the keep-alive runs **only while the page reads** (`midiStart` … `midiStop`, i.e. "use this
+  device's controllers" on), with a **Stop** button in its notification; Stop tells the page (contract
+  change allowed by the user: new app → web message `midiStopped` with `reason:"user"`, sent after
+  `midiPorts []`; server handoff in docs/server-handoff/midi-background.md). Android: foreground service
+  `MidiKeepAliveService`, type `connectedDevice` (prerequisite met by `CHANGE_NETWORK_STATE`), channel
+  of LOW importance, id 23232; `POST_NOTIFICATIONS` asked once (refused = the service still runs, the
+  notification is only hidden); while the app is not visible a partial wake lock (12 h timeout) and Wi-Fi
+  locks (low latency on 29+ plus high perf; Android honors low latency only with the screen on, high perf
+  stops having an effect on recent versions, so Wi-Fi power save may add latency with the screen off —
+  to measure on the tablet) — released as soon as the app is visible again. The
+  WebView's renderer keeps `RENDERER_PRIORITY_IMPORTANT` when hidden (not waived). Shared:
+  `MidiKeepAlive` interface, `MidiBackgroundRules` (when to start/stop, what background means). If Android
+  refuses the service (e.g. background start restrictions), the 0.5.0 behavior applies (pause,
+  `midiPorts []`). Rejected: always-on service (user wanted it only while reading), a native MIDI → server
+  path bypassing the page (would duplicate the server's mapping logic).

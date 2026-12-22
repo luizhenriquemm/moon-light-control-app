@@ -85,10 +85,12 @@ import br.com.moonaudio.moonlightcontrol.R
 import br.com.moonaudio.moonlightcontrol.data.download
 import br.com.moonaudio.moonlightcontrol.data.sha256
 import br.com.moonaudio.moonlightcontrol.midi.AndroidBluetoothMidi
+import br.com.moonaudio.moonlightcontrol.midi.AndroidMidiKeepAlive
 import br.com.moonaudio.moonlightcontrol.midi.AndroidMidiSource
 import br.com.moonaudio.moonlightcontrol.midi.BluetoothMidiUi
 import br.com.moonaudio.moonlightcontrol.midi.bluetoothMidiDataStore
 import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidi
+import br.com.moonaudio.moonlightcontrol.shared.MidiKeepAlive
 import br.com.moonaudio.moonlightcontrol.midi.MidiBridge
 import br.com.moonaudio.moonlightcontrol.shared.MidiSource
 import br.com.moonaudio.moonlightcontrol.shared.AppBridge
@@ -157,12 +159,24 @@ fun ConsoleScreen(
     onSwitchToHttps: () -> Unit = {},
     midiSourceFactory: (() -> MidiSource?)? = null,
     bluetoothMidiFactory: ((MidiSource) -> BluetoothMidi?)? = null,
+    /** Keeps MIDI alive behind another app (feature "midiBackground"); the lambda handles "Stop". */
+    midiKeepAliveFactory: ((onStop: () -> Unit) -> MidiKeepAlive?)? = null,
 ) {
     val context = LocalContext.current
     val createMidiSource = midiSourceFactory ?: { AndroidMidiSource.create(context) }
     // MIDI of the current WebView's page; replaced with the WebView.
     var midiBridge by remember { mutableStateOf<MidiBridge?>(null) }
     var bluetoothMidi by remember { mutableStateOf<BluetoothMidi?>(null) }
+
+    // The keep-alive's notification (Android 13+): asked once, the first time reading starts.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val createKeepAlive = midiKeepAliveFactory ?: { onStop ->
+        AndroidMidiKeepAlive(context, onStop) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     // Adding a Bluetooth controller: the permission, "turn Bluetooth on" and Android's own picker.
     var permissionDone by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -234,8 +248,8 @@ fun ConsoleScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> midiBridge?.pause()
-                Lifecycle.Event.ON_START -> midiBridge?.resume()
+                Lifecycle.Event.ON_STOP -> midiBridge?.onBackground()
+                Lifecycle.Event.ON_START -> midiBridge?.onForeground()
                 else -> Unit
             }
         }
@@ -302,6 +316,9 @@ fun ConsoleScreen(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                         keepScreenOn = true // no sleeping tablet mid-show
+                        // MIDI may keep working behind another app: keep the page's renderer as
+                        // important as when it is visible, so Android does not sacrifice it first.
+                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
                         configure()
                         webViewClient = ConsoleWebViewClient(
                             expectedOrigin = origin,
@@ -349,12 +366,19 @@ fun ConsoleScreen(
                         val midiSource = createMidiSource()
                         val bluetooth = midiSource?.let(createBluetoothMidi)
                         bluetoothMidi = bluetooth
-                        val midi = midiSource?.let { MidiBridge(it, bluetooth) }
+                        var bridge: MidiBridge? = null
+                        val keepAlive = midiSource?.let { createKeepAlive { bridge?.stopRequestedByUser() } }
+                        val midi = midiSource?.let { MidiBridge(it, bluetooth, keepAlive) }
+                        bridge = midi
                         midiBridge = midi
                         if (origin != null) {
                             installBridge(
                                 origin,
-                                features = AppBridge.features(midi = midi != null, midiBluetooth = bluetooth != null),
+                                features = AppBridge.features(
+                                    midi = midi != null,
+                                    midiBluetooth = bluetooth != null,
+                                    midiBackground = keepAlive != null,
+                                ),
                                 onMidi = { message, reply -> midi?.onMessage(message, reply) },
                                 onLeave = { logout ->
                                     midi?.pageGone()
