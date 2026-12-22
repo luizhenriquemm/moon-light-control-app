@@ -135,4 +135,5 @@
 - First device run on the tablet: the tablet went to sleep mid-run (lock screen), so every test after
   that failed with "No compose hierarchies". Rerun unlocked: 65/65 device tests pass on the tablet;
   debug build installed. Real check by the user on the tablet (Mixing Station in front, screen off,
-  Stop): worked well. Next: commit, upload 0.6.0 (foreground service declaration in Play Console).
+  Stop): worked well. Committed (c3e66b9). The user uploaded 0.6.0 (foreground service declaration,
+  privacy policy republished). Next: the server handoffs (bluetooth-card.md, midi-background.md).

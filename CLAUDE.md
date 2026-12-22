@@ -23,7 +23,7 @@ mirrored across a controller's ports dropped) and part B (feature "midiBluetooth
 Android's companion picker, remembered, reconnected) checked on the tablet with the user; release 0.5.0
 committed. 0.6.0 (feature "midiBackground"): MIDI keeps being read behind other apps and with the screen off
 (foreground service with a Stop notification, only while reading; Stop → new message `midiStopped`); checked
-on the tablet by the user, 0.6.0 (versionCode 6) built and signed. Server handoffs: docs/server-handoff/bluetooth-card.md, midi-background.md —
+on the tablet by the user; 0.6.0 (versionCode 6) uploaded to Play. Server handoffs: docs/server-handoff/bluetooth-card.md, midi-background.md —
 see docs/OPEN_QUESTIONS.md and docs/RELEASE.md.
 
 ## Commands (Windows, Git Bash)

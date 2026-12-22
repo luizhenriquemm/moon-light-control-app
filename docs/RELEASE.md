@@ -24,7 +24,8 @@ Publisher: the user as an individual (personal Play Console account). Package
       "midiBackground", foreground service "connectedDevice"). Play Console: App content →
       Foreground service permissions → declare "Connected device" (MIDI controllers read for the
       user's lighting server while another app is in front; visible notification with Stop; video
-      link required). Republish the privacy policy (notification/background paragraph).
+      link required). Republish the privacy policy (notification/background paragraph). Done by the
+      user 2026-12-22.
 - [x] `LICENSE` (GPL-3.0 text) in the repo; "About" dialog (info button on the start screen):
       version, license, source link, © Moon Audio.
 - [x] App repository is public (the About dialog links to it).

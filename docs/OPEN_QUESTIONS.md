@@ -25,10 +25,6 @@ When answered, record the answer in DECISIONS.md and remove it from here.
 - For the server repo: turn "use this device's controllers" off on `midiStopped`, explain the background
   notification on the MIDI screen, keep MIDI and the WebSocket working with the page hidden — handoff
   prompt in docs/server-handoff/midi-background.md.
-- Play Console for 0.6.0: declare the foreground service type "connected device" (App content →
-  Foreground service permissions: what it does, why the user notices it, and a short video of the
-  notification while another app is in front); republish the privacy policy (background/notification
-  paragraph). Data safety unchanged.
 - Store/policy for 0.5.0: republish the privacy policy (MIDI and Bluetooth paragraphs added); Data
   safety stays "no data collected" (controller names/addresses and MIDI messages go only to the user's
   own server); Android's "Nearby devices" permission text is the system's and cannot be changed.
