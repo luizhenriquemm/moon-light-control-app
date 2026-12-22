@@ -7,14 +7,7 @@ import android.net.NetworkCapabilities
 import br.com.moonaudio.moonlightcontrol.shared.DiscoveredServer
 import br.com.moonaudio.moonlightcontrol.shared.Discovery
 import br.com.moonaudio.moonlightcontrol.shared.Ipv4Interface
-import br.com.moonaudio.moonlightcontrol.shared.ServerAddress
-import br.com.moonaudio.moonlightcontrol.shared.ServerHealth
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
 import java.net.Inet4Address
-import java.net.URL
 
 /** A local network this device is on (Wi-Fi or Ethernet) and its IPv4 address there. */
 data class LocalIpv4Network(val network: Network?, val iface: Ipv4Interface)
@@ -22,7 +15,8 @@ data class LocalIpv4Network(val network: Network?, val iface: Ipv4Interface)
 /** Scans the device's local networks for MoonLightControl servers (BRIEF §7). */
 class ServerDiscovery(
     private val networks: () -> List<LocalIpv4Network>,
-    private val probe: suspend (ServerAddress, Network?) -> ServerHealth?,
+    /** How the server at a host and port answers, through a network ([probeServer]). */
+    private val probe: suspend (host: String, port: Int, network: Network?) -> DiscoveredServer?,
     private val parallelism: Int = PARALLELISM,
 ) {
     /** The ranges that [scan] would cover, e.g. `10.1.1.0/24`; empty when not on a local network. */
@@ -35,7 +29,7 @@ class ServerDiscovery(
         }
         return Discovery.scan(
             hosts = networkOf.keys.toList(),
-            probe = { address -> probe(address, networkOf[address.host]) },
+            probe = { host, port -> probe(host, port, networkOf[host]) },
             parallelism = parallelism,
             onFound = onFound,
         )
@@ -47,7 +41,10 @@ class ServerDiscovery(
 
         fun create(context: Context): ServerDiscovery {
             val appContext = context.applicationContext
-            return ServerDiscovery(networks = { localIpv4Networks(appContext) }, probe = ::httpHealthProbe)
+            return ServerDiscovery(
+                networks = { localIpv4Networks(appContext) },
+                probe = { host, port, network -> probeServer(host, port, network, ProbeTimeouts.SCAN) },
+            )
         }
     }
 }
@@ -71,44 +68,3 @@ fun localIpv4Networks(context: Context): List<LocalIpv4Network> {
             .mapNotNull { link -> link.address.hostAddress?.let { LocalIpv4Network(network, Ipv4Interface(it, link.prefixLength)) } }
     }
 }
-
-private const val CONNECT_TIMEOUT_MS = 700
-private const val READ_TIMEOUT_MS = 1500
-private const val MAX_BODY_CHARS = 4096
-
-/**
- * `GET /api/v1/health` on [address], through [network] when given. Any failure (refused, timeout,
- * another kind of device) is "no server here".
- */
-suspend fun httpHealthProbe(address: ServerAddress, network: Network?): ServerHealth? =
-    withContext(Dispatchers.IO) {
-        val url = URL(address.origin + Discovery.HEALTH_PATH)
-        val connection = try {
-            (network?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
-        } catch (e: Exception) {
-            return@withContext null
-        }
-        try {
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
-            val body = InputStreamReader(connection.inputStream, Charsets.UTF_8).use { reader ->
-                val buffer = CharArray(MAX_BODY_CHARS)
-                var length = 0
-                while (length < buffer.size) {
-                    val read = reader.read(buffer, length, buffer.size - length)
-                    if (read < 0) break
-                    length += read
-                }
-                String(buffer, 0, length)
-            }
-            Discovery.parseHealth(body)
-        } catch (e: Exception) {
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }

@@ -29,6 +29,18 @@ object RecentServers {
     fun remove(servers: List<RecentServer>, address: ServerAddress): List<RecentServer> =
         servers.filterNot { it.address == address }
 
+    /**
+     * [old] became [new] (a server that moved from http to https): [new] takes [old]'s place and
+     * time; an entry that already was [new] is dropped, so the list has no duplicate. Unchanged when
+     * [old] is not in the list.
+     */
+    fun replace(servers: List<RecentServer>, old: ServerAddress, new: ServerAddress): List<RecentServer> {
+        if (old == new || servers.none { it.address == old }) return servers
+        return servers
+            .filterNot { it.address == new }
+            .map { if (it.address == old) it.copy(address = new) else it }
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true // files written by a newer app version stay readable
         encodeDefaults = true

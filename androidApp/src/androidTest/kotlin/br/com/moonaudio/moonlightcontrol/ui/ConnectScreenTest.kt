@@ -35,19 +35,20 @@ class ConnectScreenTest {
 
     @Test
     fun validAddressIsOpened() {
-        val opened = mutableListOf<ServerAddress>()
+        val opened = mutableListOf<OpenRequest>()
         compose.setContent { MoonLightTheme { ConnectScreen(onOpen = { opened += it }) } }
 
         compose.onNodeWithTag(ConnectScreenTags.ADDRESS).performTextInput("10.1.1.20")
         compose.onNodeWithTag(ConnectScreenTags.OPEN).performClick()
 
-        assertEquals(listOf("http://10.1.1.20:23232/"), opened.map { it.rootUrl })
+        // No scheme typed: http until the server is asked (MoonLightApp / ServerProbe).
+        assertEquals(listOf(OpenRequest(ServerAddress(false, "10.1.1.20"), OpenRequest.Source.TYPED)), opened)
         errorNode().assertDoesNotExist()
     }
 
     @Test
     fun invalidAddressShowsErrorAndDoesNotOpen() {
-        val opened = mutableListOf<ServerAddress>()
+        val opened = mutableListOf<OpenRequest>()
         compose.setContent { MoonLightTheme { ConnectScreen(onOpen = { opened += it }) } }
 
         compose.onNodeWithTag(ConnectScreenTags.ADDRESS).performTextInput("10.1.1.256")
@@ -55,6 +56,27 @@ class ConnectScreenTest {
 
         assertErrorShown()
         assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun typedSchemeIsRespected() {
+        val opened = mutableListOf<OpenRequest>()
+        compose.setContent { MoonLightTheme { ConnectScreen(onOpen = { opened += it }) } }
+        compose.onNodeWithTag(ConnectScreenTags.ADDRESS).performTextInput("http://10.1.1.20")
+        compose.onNodeWithTag(ConnectScreenTags.OPEN).performClick()
+        assertEquals(
+            listOf(OpenRequest(ServerAddress(false, "10.1.1.20"), OpenRequest.Source.TYPED_WITH_SCHEME)),
+            opened,
+        )
+    }
+
+    @Test
+    fun connectingShowsTheServer() {
+        compose.setContent {
+            MoonLightTheme { ConnectScreen(onOpen = {}, connecting = ServerAddress(false, "10.1.1.20")) }
+        }
+        compose.onNodeWithTag(ConnectScreenTags.CONNECTING).assertIsDisplayed()
+        compose.onNodeWithText("http://10.1.1.20", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -70,7 +92,7 @@ class ConnectScreenTest {
 
     private val now = 1_700_000_000_000
     private val recents = listOf(
-        RecentServer(ServerAddress(false, "10.1.1.200"), now - 120_000),
+        RecentServer(ServerAddress(true, "10.1.1.200"), now - 120_000),
         RecentServer(ServerAddress(false, "stage-pi.local", 9000), now - 86_400_000),
     )
 
@@ -91,7 +113,7 @@ class ConnectScreenTest {
         first.assertIsDisplayed()
         second.assertIsDisplayed()
         compose.onNodeWithText("10.1.1.200").assertIsDisplayed()
-        compose.onNodeWithText("stage-pi.local:9000").assertIsDisplayed()
+        compose.onNodeWithText("http://stage-pi.local:9000").assertIsDisplayed()
         assertTrue(
             first.fetchSemanticsNode().boundsInRoot.top < second.fetchSemanticsNode().boundsInRoot.top,
         )
@@ -99,17 +121,17 @@ class ConnectScreenTest {
 
     @Test
     fun tappingARecentServerOpensIt() {
-        val opened = mutableListOf<ServerAddress>()
+        val opened = mutableListOf<OpenRequest>()
         compose.setContent {
             MoonLightTheme { ConnectScreen(onOpen = { opened += it }, recentServers = recents, now = now) }
         }
-        compose.onNodeWithText("stage-pi.local:9000").performClick()
-        assertEquals(listOf(recents[1].address), opened)
+        compose.onNodeWithText("http://stage-pi.local:9000").performClick()
+        assertEquals(listOf(OpenRequest(recents[1].address, OpenRequest.Source.RECENT)), opened)
     }
 
     @Test
     fun removeButtonRemovesOnlyThatServer() {
-        val opened = mutableListOf<ServerAddress>()
+        val opened = mutableListOf<OpenRequest>()
         val removed = mutableListOf<ServerAddress>()
         compose.setContent {
             MoonLightTheme {
@@ -151,8 +173,8 @@ class ConnectScreenTest {
 
     @Test
     fun foundServerIsListedAndOpensOnTap() {
-        val server = DiscoveredServer(ServerAddress(false, "10.1.1.200"), ServerHealth("4b9dade", "4b9dade"))
-        val opened = mutableListOf<ServerAddress>()
+        val server = DiscoveredServer(ServerAddress(true, "10.1.1.200"), ServerHealth("4b9dade", "4b9dade"))
+        val opened = mutableListOf<OpenRequest>()
         compose.setContent {
             MoonLightTheme {
                 ConnectScreen(
@@ -164,7 +186,7 @@ class ConnectScreenTest {
         compose.onNodeWithText("4b9dade", substring = true).assertExists()
         compose.onNodeWithTag(ConnectScreenTags.DISCOVER_NONE).assertDoesNotExist()
         compose.onNodeWithTag(ConnectScreenTags.found(server.address)).performScrollTo().performClick()
-        assertEquals(listOf(server.address), opened)
+        assertEquals(listOf(OpenRequest(server.address, OpenRequest.Source.FOUND)), opened)
     }
 
     @Test

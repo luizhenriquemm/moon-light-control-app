@@ -7,6 +7,7 @@
     <string name="connect_address_hint">e.g. 10.1.1.20 or stage-pi.local</string>
     <string name="connect_open">Open</string>
 
+    <string name="connect_connecting">Connecting to %1$s…</string>
     <string name="connect_error_empty">Type the server address.</string>
     <string name="connect_error_scheme">Only http:// and https:// addresses are supported.</string>
     <string name="connect_error_host">This server address is not valid.</string>
@@ -33,12 +34,12 @@
     <string name="download_saved">Saved: %1$s</string>
     <string name="download_failed">Could not save %1$s</string>
 
-    <string name="cert_unknown_title">Trust this server?</string>
-    <string name="cert_unknown_message">%1$s uses its own (self-signed) certificate. Trust it only if this is your MoonLightControl server.\n\nCertificate fingerprint (SHA-256):\n%2$s</string>
-    <string name="cert_changed_title">The server\u2019s certificate changed!</string>
-    <string name="cert_changed_message">%1$s presented a different certificate than the one you trusted before. Someone may be impersonating the server. Continue only if you changed the server\u2019s certificate yourself.\n\nTrusted before:\n%2$s\n\nPresented now:\n%3$s</string>
-    <string name="cert_trust">Trust</string>
-    <string name="cert_trust_new">Trust the new certificate</string>
+    <string name="cert_unknown_title">First connection to this server</string>
+    <string name="cert_unknown_message">%1$s identifies itself with its own certificate, which is normal for a MoonLightControl server on your network.\n\nTo be sure it is your server, compare this code with the one shown by \"sudo moonlightcontrol tls status\" on the server:\n\n%2$s\n\nThe app remembers your answer and will not ask again for this server.</string>
+    <string name="cert_changed_title">Unknown certificate for this address!</string>
+    <string name="cert_changed_message">%1$s presented a certificate that is not one you accepted before for this address. Someone may be impersonating your server. Continue only if you know why, for example another venue\u2019s server uses the same address, or the server\u2019s certificate was replaced. Compare with \"sudo moonlightcontrol tls status\" on the server.\n\nAccepted before (most recent):\n%2$s\n\nPresented now:\n%3$s</string>
+    <string name="cert_trust">Trust and connect</string>
+    <string name="cert_trust_new">Trust this certificate too</string>
     <string name="cert_cancel">Cancel</string>
 
     <string name="about">About</string>

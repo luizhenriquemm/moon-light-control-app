@@ -65,7 +65,25 @@ object ConnectScreenTags {
     const val DISCOVER_NO_NETWORK = "connect.discover.noNetwork"
     fun found(address: ServerAddress) = "connect.found.${address.origin}"
     const val ABOUT = "connect.about"
+    const val CONNECTING = "connect.connecting"
     const val ABOUT_DIALOG = "connect.about.dialog"
+}
+
+/** A request to open a server, and where it came from (decides whether the server is asked first). */
+data class OpenRequest(val address: ServerAddress, val source: Source) {
+    enum class Source {
+        /** From the recent list: http entries are checked (the server may have moved to HTTPS). */
+        RECENT,
+
+        /** From "Find servers": already checked. */
+        FOUND,
+
+        /** Typed with `http://` or `https://`: respected as typed. */
+        TYPED_WITH_SCHEME,
+
+        /** Typed without a scheme: the server is asked; HTTPS when nothing answers. */
+        TYPED,
+    }
 }
 
 /** What the "Servers on this network" section shows. */
@@ -85,8 +103,10 @@ data class DiscoveryUi(
  */
 @Composable
 fun ConnectScreen(
-    onOpen: (ServerAddress) -> Unit,
+    onOpen: (OpenRequest) -> Unit,
     modifier: Modifier = Modifier,
+    /** The server being checked before opening (shown as "Connecting to …"), if any. */
+    connecting: ServerAddress? = null,
     recentServers: List<RecentServer> = emptyList(),
     onRemoveRecent: (ServerAddress) -> Unit = {},
     discovery: DiscoveryUi = DiscoveryUi(),
@@ -103,7 +123,12 @@ fun ConnectScreen(
         when (val result = ServerAddress.parse(input)) {
             is ParseResult.Valid -> {
                 error = null
-                onOpen(result.address)
+                val source = if (result.explicitScheme) {
+                    OpenRequest.Source.TYPED_WITH_SCHEME
+                } else {
+                    OpenRequest.Source.TYPED
+                }
+                onOpen(OpenRequest(result.address, source))
             }
             is ParseResult.Invalid -> error = result.error
         }
@@ -123,6 +148,23 @@ fun ConnectScreen(
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
 
+                if (connecting != null) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 480.dp)
+                            .fillMaxWidth()
+                            .testTag(ConnectScreenTags.CONNECTING),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.connect_connecting, connecting.label),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
                 if (recentServers.isNotEmpty()) {
                     Text(
                         stringResource(R.string.recent_title),
@@ -141,7 +183,7 @@ fun ConnectScreen(
                                     relativeTime(recent.lastConnectedAt, now),
                                 ),
                                 tag = ConnectScreenTags.recent(recent.address),
-                                onOpen = { onOpen(recent.address) },
+                                onOpen = { onOpen(OpenRequest(recent.address, OpenRequest.Source.RECENT)) },
                                 removeTag = ConnectScreenTags.recentRemove(recent.address),
                                 onRemove = { onRemoveRecent(recent.address) },
                             )
@@ -222,7 +264,7 @@ fun ConnectScreen(
 private fun DiscoverySection(
     discovery: DiscoveryUi,
     onFindServers: () -> Unit,
-    onOpen: (ServerAddress) -> Unit,
+    onOpen: (OpenRequest) -> Unit,
 ) {
     val scanning = discovery.status == DiscoveryUi.Status.SCANNING
     Text(stringResource(R.string.discover_title), style = MaterialTheme.typography.titleMedium)
@@ -272,7 +314,7 @@ private fun DiscoverySection(
                 title = server.address.label,
                 subtitle = stringResource(R.string.discover_version, server.health.version),
                 tag = ConnectScreenTags.found(server.address),
-                onOpen = { onOpen(server.address) },
+                onOpen = { onOpen(OpenRequest(server.address, OpenRequest.Source.FOUND)) },
             )
         }
     }
@@ -334,13 +376,13 @@ private fun ConnectScreenPreview() {
         ConnectScreen(
             onOpen = {},
             recentServers = listOf(
-                RecentServer(ServerAddress(false, "10.1.1.200"), now - 30_000),
+                RecentServer(ServerAddress(true, "10.1.1.200"), now - 30_000),
                 RecentServer(ServerAddress(false, "stage-pi.local", 9000), now - 86_400_000),
             ),
             discovery = DiscoveryUi(
                 status = DiscoveryUi.Status.SCANNING,
                 ranges = listOf("10.1.1.0/24"),
-                found = listOf(DiscoveredServer(ServerAddress(false, "10.1.1.200"), ServerHealth("1.0.0", ""))),
+                found = listOf(DiscoveredServer(ServerAddress(true, "10.1.1.200"), ServerHealth("1.0.0", ""))),
             ),
             localNetworkDenied = true,
             now = now,

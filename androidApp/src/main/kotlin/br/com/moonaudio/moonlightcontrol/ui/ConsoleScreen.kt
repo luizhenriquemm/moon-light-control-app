@@ -1,6 +1,12 @@
 package br.com.moonaudio.moonlightcontrol.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.content.IntentSender
+import android.os.Build
 import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.Uri
@@ -22,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +73,10 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -73,8 +84,17 @@ import br.com.moonaudio.moonlightcontrol.BuildConfig
 import br.com.moonaudio.moonlightcontrol.R
 import br.com.moonaudio.moonlightcontrol.data.download
 import br.com.moonaudio.moonlightcontrol.data.sha256
+import br.com.moonaudio.moonlightcontrol.midi.AndroidBluetoothMidi
+import br.com.moonaudio.moonlightcontrol.midi.AndroidMidiSource
+import br.com.moonaudio.moonlightcontrol.midi.BluetoothMidiUi
+import br.com.moonaudio.moonlightcontrol.midi.bluetoothMidiDataStore
+import br.com.moonaudio.moonlightcontrol.shared.BluetoothMidi
+import br.com.moonaudio.moonlightcontrol.midi.MidiBridge
+import br.com.moonaudio.moonlightcontrol.shared.MidiSource
 import br.com.moonaudio.moonlightcontrol.shared.AppBridge
 import br.com.moonaudio.moonlightcontrol.shared.DownloadFileName
+import br.com.moonaudio.moonlightcontrol.shared.ParseResult
+import br.com.moonaudio.moonlightcontrol.shared.ServerAddress
 import br.com.moonaudio.moonlightcontrol.shared.TrustedCertificates
 import kotlinx.coroutines.launch
 
@@ -95,8 +115,16 @@ private data class CertificatePrompt(
     val previous: String?,
 )
 
-/** A download waiting for the user to choose where to save it. */
-private data class PendingDownload(val url: String, val userAgent: String?, val fileName: String)
+/**
+ * A download waiting for the user to choose where to save it. [pinnedSha256]: the certificate the
+ * console is using right now (HTTPS), the only one the download will accept.
+ */
+private data class PendingDownload(
+    val url: String,
+    val userAgent: String?,
+    val fileName: String,
+    val pinnedSha256: String?,
+)
 
 /**
  * The MoonLightControl web UI, loaded from the server itself (same origin — BRIEF §4), full screen
@@ -106,7 +134,15 @@ private data class PendingDownload(val url: String, val userAgent: String?, val 
  *   (BRIEF §6) and can be trusted with a self-signed certificate. Null for pages without one (tests).
  * - [onLoaded] runs each time the page (main frame) finished loading without error.
  * - [onExit] returns to the start screen (system back at the first page, "Change server", logout).
- * - [trustedCertificates] / [onTrustCertificate]: accepted self-signed certificates per origin.
+ * - [trustedCertificates] / [onTrustCertificate]: accepted self-signed certificates, a small set
+ *   per origin (TrustedCertificates).
+ * - [httpsOrigin] / [onSwitchToHttps]: for a page opened over http, the https origin of the same host
+ *   and port. When the server redirects there (it moved to HTTPS), the console does not follow with
+ *   the http origin's bridge and trust: [onSwitchToHttps] asks for a console on the https origin.
+ * - [bluetoothMidiFactory]: Bluetooth controllers for a MIDI source (feature "midiBluetooth"); null =
+ *   Android's (when the device has Bluetooth LE and companion device setup). Returning null = none.
+ * - [midiSourceFactory]: where MIDI controllers come from (BRIEF §6, feature "midi"); null = Android's
+ *   MidiManager when the device has MIDI. A factory returning null means no MIDI (not announced).
  */
 @Composable
 fun ConsoleScreen(
@@ -115,10 +151,65 @@ fun ConsoleScreen(
     modifier: Modifier = Modifier,
     origin: String? = null,
     onLoaded: () -> Unit = {},
-    trustedCertificates: Map<String, String> = emptyMap(),
+    trustedCertificates: Map<String, List<String>> = emptyMap(),
     onTrustCertificate: (origin: String, fingerprint: String) -> Unit = { _, _ -> },
+    httpsOrigin: String? = null,
+    onSwitchToHttps: () -> Unit = {},
+    midiSourceFactory: (() -> MidiSource?)? = null,
+    bluetoothMidiFactory: ((MidiSource) -> BluetoothMidi?)? = null,
 ) {
     val context = LocalContext.current
+    val createMidiSource = midiSourceFactory ?: { AndroidMidiSource.create(context) }
+    // MIDI of the current WebView's page; replaced with the WebView.
+    var midiBridge by remember { mutableStateOf<MidiBridge?>(null) }
+    var bluetoothMidi by remember { mutableStateOf<BluetoothMidi?>(null) }
+
+    // Adding a Bluetooth controller: the permission, "turn Bluetooth on" and Android's own picker.
+    var permissionDone by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionDone?.invoke(granted)
+        permissionDone = null
+    }
+    var enableDone by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val askEnable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        enableDone?.invoke(result.resultCode == Activity.RESULT_OK)
+        enableDone = null
+    }
+    var pickDone by remember { mutableStateOf<((Boolean, Intent?) -> Unit)?>(null) }
+    val askPick = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        pickDone?.invoke(result.resultCode == Activity.RESULT_OK, result.data)
+        pickDone = null
+    }
+    val bluetoothUi = remember {
+        object : BluetoothMidiUi {
+            override fun requestConnectPermission(done: (Boolean) -> Unit) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return done(true)
+                permissionDone = done
+                askPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+
+            override fun requestEnable(done: (Boolean) -> Unit) {
+                enableDone = done
+                try {
+                    askEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                } catch (e: Exception) { // ActivityNotFound / SecurityException
+                    enableDone = null
+                    done(false)
+                }
+            }
+
+            override fun pick(sender: IntentSender, done: (Boolean, Intent?) -> Unit) {
+                pickDone = done
+                askPick.launch(IntentSenderRequest.Builder(sender).build())
+            }
+        }
+    }
+    val createBluetoothMidi = bluetoothMidiFactory ?: { source ->
+        (source as? AndroidMidiSource)?.let {
+            AndroidBluetoothMidi.create(context, it, context.applicationContext.bluetoothMidiDataStore)
+                ?.also { bt -> bt.ui = bluetoothUi }
+        }
+    }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -127,12 +218,30 @@ fun ConsoleScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var certificatePrompt by remember { mutableStateOf<CertificatePrompt?>(null) }
     // Accepted in this session, before the persisted store catches up (avoids asking twice).
-    val sessionTrust = remember { mutableStateMapOf<String, String>() }
+    val sessionTrust = remember { mutableStateListOf<Pair<String, String>>() }
     val currentOnLoaded by rememberUpdatedState(onLoaded)
     val currentOnExit by rememberUpdatedState(onExit)
-    val currentTrusted by rememberUpdatedState(trustedCertificates + sessionTrust)
+    val currentOnSwitchToHttps by rememberUpdatedState(onSwitchToHttps)
+    val currentTrusted by rememberUpdatedState(
+        sessionTrust.fold(trustedCertificates) { acc, (o, fp) -> TrustedCertificates.trust(acc, o, fp) },
+    )
 
     FullScreen()
+
+    // In the background the reading stops (the page is told "no controllers", so the server releases
+    // what was held) and comes back with the app.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> midiBridge?.pause()
+                Lifecycle.Event.ON_START -> midiBridge?.resume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Show import: <input type="file"> → the system file picker.
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -156,7 +265,7 @@ fun ConsoleScreen(
                         url = job.url,
                         cookie = CookieManager.getInstance().getCookie(job.url),
                         userAgent = job.userAgent,
-                        pinnedSha256 = origin?.let { currentTrusted[it] },
+                        pinnedSha256 = job.pinnedSha256,
                         output = out,
                     )
                 }
@@ -196,8 +305,14 @@ fun ConsoleScreen(
                         configure()
                         webViewClient = ConsoleWebViewClient(
                             expectedOrigin = origin,
+                            httpsOrigin = httpsOrigin,
+                            onSwitchToHttps = { currentOnSwitchToHttps() },
                             trusted = { currentTrusted },
-                            onRendererGone = { generation++ },
+                            onRendererGone = {
+                                midiBridge?.pageGone()
+                                generation++
+                            },
+                            onNewPage = { midiBridge?.pageGone() },
                             onMainFrameLoaded = { currentOnLoaded() },
                             onMainFrameError = { description -> loadError = description },
                             onCertificate = { prompt -> certificatePrompt = prompt },
@@ -222,19 +337,44 @@ fun ConsoleScreen(
                         }
                         setDownloadListener { downloadUrl, userAgent, contentDisposition, _, _ ->
                             val name = DownloadFileName.from(contentDisposition, downloadUrl, fallback = "show.mlcshow")
-                            pendingDownload = PendingDownload(downloadUrl, userAgent, name)
+                            // Over HTTPS the download trusts exactly the certificate this page uses
+                            // now, and only if the user accepted it for this origin.
+                            val current = certificate?.sha256()
+                            val pin = current?.takeIf { fp ->
+                                origin != null && fp in currentTrusted[origin].orEmpty()
+                            }
+                            pendingDownload = PendingDownload(downloadUrl, userAgent, name, pin)
                             createDocument.launch(name)
                         }
-                        if (origin != null) installBridge(origin, onLeave = { logout ->
-                            if (logout) CookieManager.getInstance().flush()
-                            currentOnExit()
-                        })
+                        val midiSource = createMidiSource()
+                        val bluetooth = midiSource?.let(createBluetoothMidi)
+                        bluetoothMidi = bluetooth
+                        val midi = midiSource?.let { MidiBridge(it, bluetooth) }
+                        midiBridge = midi
+                        if (origin != null) {
+                            installBridge(
+                                origin,
+                                features = AppBridge.features(midi = midi != null, midiBluetooth = bluetooth != null),
+                                onMidi = { message, reply -> midi?.onMessage(message, reply) },
+                                onLeave = { logout ->
+                                    midi?.pageGone()
+                                    if (logout) CookieManager.getInstance().flush()
+                                    currentOnExit()
+                                },
+                            )
+                        }
                         loadUrl(url)
                         webView = this
                     }
                 },
                 onRelease = { view ->
-                    if (webView === view) webView = null
+                    if (webView === view) {
+                        webView = null
+                        midiBridge?.pageGone()
+                        midiBridge = null
+                        (bluetoothMidi as? AndroidBluetoothMidi)?.close()
+                        bluetoothMidi = null
+                    }
                     view.destroy()
                 },
             )
@@ -258,7 +398,7 @@ fun ConsoleScreen(
             prompt = prompt,
             onTrust = {
                 certificatePrompt = null
-                sessionTrust[prompt.origin] = prompt.fingerprint
+                sessionTrust += prompt.origin to prompt.fingerprint
                 onTrustCertificate(prompt.origin, prompt.fingerprint)
                 loadError = null
                 webView?.loadUrl(url)
@@ -323,7 +463,8 @@ private fun ErrorView(
 @Composable
 private fun CertificateDialog(prompt: CertificatePrompt, onTrust: () -> Unit, onCancel: () -> Unit) {
     val changed = prompt.verdict == TrustedCertificates.Verdict.CHANGED
-    val presented = TrustedCertificates.formatFingerprint(prompt.fingerprint.hexToBytes())
+    val presented = TrustedCertificates.formatFingerprint(prompt.fingerprint)
+    val server = (ServerAddress.parse(prompt.origin) as? ParseResult.Valid)?.address?.label ?: prompt.origin
     AlertDialog(
         modifier = Modifier.testTag(ConsoleScreenTags.CERT_DIALOG),
         onDismissRequest = onCancel,
@@ -338,44 +479,61 @@ private fun CertificateDialog(prompt: CertificatePrompt, onTrust: () -> Unit, on
                 if (changed) {
                     stringResource(
                         R.string.cert_changed_message,
-                        prompt.origin,
-                        TrustedCertificates.formatFingerprint(prompt.previous.orEmpty().hexToBytes()),
+                        server,
+                        prompt.previous?.let { TrustedCertificates.formatFingerprint(it) }.orEmpty(),
                         presented,
                     )
                 } else {
-                    stringResource(R.string.cert_unknown_message, prompt.origin, presented)
+                    stringResource(R.string.cert_unknown_message, server, presented)
                 },
             )
         },
+        // First use is normal: "trust" is the prominent choice. A changed certificate is not: there
+        // the safe choice (cancel) is the prominent one.
         confirmButton = {
-            TextButton(onClick = onTrust, modifier = Modifier.testTag(ConsoleScreenTags.CERT_TRUST)) {
-                Text(
-                    stringResource(if (changed) R.string.cert_trust_new else R.string.cert_trust),
-                    color = if (changed) MaterialTheme.colorScheme.error else Color.Unspecified,
-                )
+            if (changed) {
+                TextButton(onClick = onTrust, modifier = Modifier.testTag(ConsoleScreenTags.CERT_TRUST)) {
+                    Text(stringResource(R.string.cert_trust_new), color = MaterialTheme.colorScheme.error)
+                }
+            } else {
+                Button(onClick = onTrust, modifier = Modifier.testTag(ConsoleScreenTags.CERT_TRUST)) {
+                    Text(stringResource(R.string.cert_trust))
+                }
             }
         },
         dismissButton = {
-            // The safe choice is the prominent one.
-            Button(onClick = onCancel, modifier = Modifier.testTag(ConsoleScreenTags.CERT_CANCEL)) {
-                Text(stringResource(R.string.cert_cancel))
+            if (changed) {
+                Button(onClick = onCancel, modifier = Modifier.testTag(ConsoleScreenTags.CERT_CANCEL)) {
+                    Text(stringResource(R.string.cert_cancel))
+                }
+            } else {
+                TextButton(onClick = onCancel, modifier = Modifier.testTag(ConsoleScreenTags.CERT_CANCEL)) {
+                    Text(stringResource(R.string.cert_cancel))
+                }
             }
         },
     )
 }
 
-private fun String.hexToBytes(): ByteArray = chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
-
 /** Injects `window.MoonLightApp` into [origin]'s pages only (BRIEF §6). */
-private fun WebView.installBridge(origin: String, onLeave: (logout: Boolean) -> Unit) {
+private fun WebView.installBridge(
+    origin: String,
+    features: List<String>,
+    onMidi: (AppBridge.Incoming, JavaScriptReplyProxy) -> Unit,
+    onLeave: (logout: Boolean) -> Unit,
+) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return // plain browser shell
     try {
         WebViewCompat.addWebMessageListener(this, AppBridge.OBJECT_NAME, setOf(origin)) { _, message, _, isMainFrame, reply ->
             if (!isMainFrame) return@addWebMessageListener
-            when (AppBridge.parse(message.data)) {
-                is AppBridge.Incoming.Ready -> reply.postMessage(AppBridge.hello(BuildConfig.VERSION_NAME))
+            when (val incoming = AppBridge.parse(message.data)) {
+                is AppBridge.Incoming.Ready -> reply.postMessage(AppBridge.hello(BuildConfig.VERSION_NAME, features))
                 AppBridge.Incoming.Logout -> onLeave(true)
                 AppBridge.Incoming.SwitchHost -> onLeave(false)
+                AppBridge.Incoming.MidiStart, AppBridge.Incoming.MidiStop,
+                AppBridge.Incoming.MidiBluetoothList, AppBridge.Incoming.MidiBluetoothAdd,
+                is AppBridge.Incoming.MidiBluetoothForget,
+                -> onMidi(incoming, reply)
                 null -> Unit
             }
         }
@@ -391,26 +549,52 @@ private fun WebView.installBridge(origin: String, onLeave: (logout: Boolean) -> 
  */
 private class ConsoleWebViewClient(
     private val expectedOrigin: String?,
-    private val trusted: () -> Map<String, String>,
+    private val httpsOrigin: String?,
+    private val onSwitchToHttps: () -> Unit,
+    private val trusted: () -> Map<String, List<String>>,
     private val onRendererGone: () -> Unit,
+    /** A new document starts loading in the main frame (load, reload): the old page is gone. */
+    private val onNewPage: () -> Unit,
     private val onMainFrameLoaded: () -> Unit,
     private val onMainFrameError: (String) -> Unit,
     private val onCertificate: (CertificatePrompt) -> Unit,
 ) : WebViewClient() {
     private var mainFrameFailed = false
+    private var switched = false
+
+    /**
+     * True when [url] is the https origin of the http page this console opened: the server moved to
+     * HTTPS. The console then asks for a new console on that origin (bridge and trust go with the
+     * origin) instead of following the redirect here.
+     */
+    private fun switchesToHttps(view: WebView, url: String?): Boolean {
+        if (httpsOrigin == null || originOf(url) != httpsOrigin) return false
+        if (!switched) {
+            switched = true
+            mainFrameFailed = true // this page is being replaced, not loaded
+            view.stopLoading()
+            onSwitchToHttps()
+        }
+        return true
+    }
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+        request.isForMainFrame && switchesToHttps(view, request.url.toString())
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        onNewPage()
+        if (switchesToHttps(view, url)) return
         mainFrameFailed = false
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        if (!request.isForMainFrame) return
+        if (!request.isForMainFrame || switched) return // a page being replaced is not an error
         mainFrameFailed = true
         onMainFrameError(error.description?.toString().orEmpty().ifEmpty { "error ${error.errorCode}" })
     }
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-        if (!request.isForMainFrame) return
+        if (!request.isForMainFrame || switched) return
         mainFrameFailed = true
         onMainFrameError("HTTP ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}".trim())
     }
@@ -418,6 +602,12 @@ private class ConsoleWebViewClient(
     @SuppressLint("WebViewClientOnReceivedSslError") // Proceeds only for the certificate the user accepted.
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         val origin = originOf(error.url)
+        if (httpsOrigin != null && origin == httpsOrigin) {
+            // Redirected from http to the same server's https: switch, don't judge it here.
+            handler.cancel()
+            switchesToHttps(view, error.url)
+            return
+        }
         val fingerprint = error.certificate?.sha256()
         if (expectedOrigin == null || origin != expectedOrigin || fingerprint == null) {
             // Only the chosen server's own certificate can ever be trusted.
@@ -433,7 +623,7 @@ private class ConsoleWebViewClient(
                 handler.cancel()
                 mainFrameFailed = true
                 onMainFrameError(view.context.getString(R.string.console_error_certificate))
-                onCertificate(CertificatePrompt(origin, fingerprint, verdict, known[origin]))
+                onCertificate(CertificatePrompt(origin, fingerprint, verdict, known[origin]?.firstOrNull()))
             }
         }
     }

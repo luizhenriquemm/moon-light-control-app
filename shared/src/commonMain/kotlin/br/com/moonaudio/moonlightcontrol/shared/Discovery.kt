@@ -20,7 +20,8 @@ data class Ipv4Interface(val address: String, val prefixLength: Int)
 
 /**
  * Finding MoonLightControl servers on the local network (BRIEF §7): the server does not advertise
- * itself, so the device's own IPv4 subnet is scanned on the default port with `GET /api/v1/health`.
+ * itself, so the device's own IPv4 subnet is scanned on the default port with `GET /api/v1/health`
+ * (over http, then https when the server says so: [ServerProbe]).
  */
 object Discovery {
     /** Requests in flight at once. */
@@ -65,13 +66,13 @@ object Discovery {
         ifaces.flatMap { candidateHosts(it) }.distinct()
 
     /**
-     * Probes every host on [port] with at most [parallelism] requests at a time. [probe] returns
-     * the server's health, or null when nothing (or something else) answers. [onFound] is called as
-     * servers answer; the result lists them in the order of [hosts].
+     * Probes every host on [port] with at most [parallelism] hosts at a time. [probe] tells how the
+     * server at a host answers (normally [ServerProbe.probe]: http or https), or null when there is
+     * none. [onFound] is called as servers answer; the result lists them in the order of [hosts].
      */
     suspend fun scan(
         hosts: List<String>,
-        probe: suspend (ServerAddress) -> ServerHealth?,
+        probe: suspend (host: String, port: Int) -> DiscoveredServer?,
         port: Int = DEFAULT_SERVER_PORT,
         parallelism: Int = DEFAULT_PARALLELISM,
         onFound: (DiscoveredServer) -> Unit = {},
@@ -79,11 +80,7 @@ object Discovery {
         val permits = Semaphore(parallelism)
         hosts.map { host ->
             async {
-                permits.withPermit {
-                    val address = ServerAddress.fromParts(https = false, host = host, port = port)
-                        ?: return@withPermit null
-                    probe(address)?.let { DiscoveredServer(address, it).also(onFound) }
-                }
+                permits.withPermit { probe(host, port)?.also(onFound) }
             }
         }.awaitAll().filterNotNull()
     }

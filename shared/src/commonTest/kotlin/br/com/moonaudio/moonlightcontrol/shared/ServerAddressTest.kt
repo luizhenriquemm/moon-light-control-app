@@ -3,6 +3,7 @@ package br.com.moonaudio.moonlightcontrol.shared
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.fail
 
 class ServerAddressTest {
@@ -139,11 +140,15 @@ class ServerAddressTest {
 
     @Test
     fun labelForLists() {
-        assertEquals("10.1.1.20", valid("10.1.1.20").label)
-        assertEquals("10.1.1.20:9000", valid("10.1.1.20:9000").label)
-        assertEquals("https://stage-pi.local", valid("https://Stage-Pi.local").label)
-        assertEquals("[fe80::1]", valid("fe80::1").label)
-        assertEquals("https://[fe80::1]:443", valid("https://[fe80::1]:443").label)
+        // HTTPS is the normal case: only http is spelled out.
+        assertEquals("10.1.1.20", valid("https://10.1.1.20").label)
+        assertEquals("http://10.1.1.20", valid("http://10.1.1.20").label)
+        assertEquals("10.1.1.20:9000", valid("https://10.1.1.20:9000").label)
+        assertEquals("http://10.1.1.20:9000", valid("10.1.1.20:9000").label)
+        assertEquals("stage-pi.local", valid("https://Stage-Pi.local").label)
+        assertEquals("[fe80::1]", valid("https://fe80::1").label)
+        assertEquals("http://[fe80::1]", valid("fe80::1").label)
+        assertEquals("[fe80::1]:443", valid("https://[fe80::1]:443").label)
     }
 
     @Test
@@ -164,8 +169,32 @@ class ServerAddressTest {
         assertEquals(23232, valid("10.1.1.20").port)
         // Servers older than 2026-11-25 listened on 8080: typing the port still reaches them.
         assertEquals("http://10.1.1.20:8080/", rootUrl("10.1.1.20:8080"))
-        assertEquals("10.1.1.20:8080", valid("10.1.1.20:8080").label)
-        assertEquals("10.1.1.20", valid("10.1.1.20:23232").label)
+        assertEquals("http://10.1.1.20:8080", valid("http://10.1.1.20:8080").label)
+        assertEquals("10.1.1.20", valid("https://10.1.1.20:23232").label)
+    }
+
+    @Test
+    fun explicitSchemeIsReported() {
+        fun explicit(input: String) = (ServerAddress.parse(input) as ParseResult.Valid).explicitScheme
+        assertEquals(false, explicit("10.1.1.20"))
+        assertEquals(false, explicit("10.1.1.20:23232"))
+        assertEquals(true, explicit("http://10.1.1.20"))
+        assertEquals(true, explicit("HTTPS://10.1.1.20"))
+        // Without a scheme the address is http until the server is asked (ServerProbe).
+        assertEquals(false, valid("10.1.1.20").https)
+    }
+
+    @Test
+    fun urlOriginUsesTheSchemesDefaultPort() {
+        assertEquals(ServerAddress(true, "10.1.1.20", 23232), ServerAddress.parseUrlOrigin("https://10.1.1.20:23232/api/v1/health"))
+        assertEquals(ServerAddress(true, "10.1.1.20", 443), ServerAddress.parseUrlOrigin("https://10.1.1.20/api/v1/health"))
+        assertEquals(ServerAddress(false, "10.1.1.20", 80), ServerAddress.parseUrlOrigin("http://10.1.1.20"))
+        assertEquals(ServerAddress(true, "fe80::1", 23232), ServerAddress.parseUrlOrigin("https://[FE80::1]:23232/"))
+        assertEquals(ServerAddress(true, "stage-pi.local", 23232), ServerAddress.parseUrlOrigin("https://Stage-Pi.local:23232"))
+        assertNull(ServerAddress.parseUrlOrigin("/api/v1/health")) // relative
+        assertNull(ServerAddress.parseUrlOrigin("10.1.1.20:23232")) // no scheme
+        assertNull(ServerAddress.parseUrlOrigin("ftp://10.1.1.20"))
+        assertNull(ServerAddress.parseUrlOrigin("https://10.1.1.256"))
     }
 
     @Test

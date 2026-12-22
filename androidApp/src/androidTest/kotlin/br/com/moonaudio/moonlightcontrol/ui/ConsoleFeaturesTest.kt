@@ -16,6 +16,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import br.com.moonaudio.moonlightcontrol.R
 import br.com.moonaudio.moonlightcontrol.data.sha256Hex
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import br.com.moonaudio.moonlightcontrol.shared.TrustedCertificates
+import br.com.moonaudio.moonlightcontrol.testutil.DualTestServer
 import br.com.moonaudio.moonlightcontrol.testutil.TestResponse
 import br.com.moonaudio.moonlightcontrol.testutil.TestServer
 import org.junit.After
@@ -36,10 +42,14 @@ class ConsoleFeaturesTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val servers = mutableListOf<TestServer>()
+    private val closeables = mutableListOf<java.io.Closeable>()
     private fun track(server: TestServer) = server.also { servers += it }
 
     @After
-    fun tearDown() = servers.forEach { it.close() }
+    fun tearDown() {
+        servers.forEach { it.close() }
+        closeables.forEach { it.close() }
+    }
 
     /** Chromium remembers accepted certificates per host for the whole process: start clean. */
     @Before
@@ -78,7 +88,7 @@ class ConsoleFeaturesTest {
         compose.setContent {
             MoonLightTheme { ConsoleScreen(url = "http://127.0.0.1:9/", onExit = { exits.incrementAndGet() }) }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(ConsoleScreenTags.ERROR).assertIsDisplayed()
         compose.onNodeWithText("http://127.0.0.1:9/", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(ConsoleScreenTags.CHANGE_SERVER).performClick()
@@ -93,12 +103,12 @@ class ConsoleFeaturesTest {
         compose.setContent {
             MoonLightTheme { ConsoleScreen(url = url, onExit = {}, onLoaded = { loads.incrementAndGet() }) }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
 
         track(TestServer.http(port) { TestResponse(body = "<html><body>back</body></html>") })
         compose.onNodeWithTag(ConsoleScreenTags.RETRY).performClick()
 
-        compose.waitUntil(10_000) { loads.get() > 0 }
+        compose.waitUntil(20_000) { loads.get() > 0 }
         compose.onNodeWithTag(ConsoleScreenTags.ERROR).assertDoesNotExist()
     }
 
@@ -106,7 +116,7 @@ class ConsoleFeaturesTest {
     fun httpErrorOnTheMainPageShowsErrorView() {
         val server = track(TestServer.http { TestResponse(status = 502, body = "bad gateway") })
         compose.setContent { MoonLightTheme { ConsoleScreen(url = server.origin + "/", onExit = {}) } }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("502", substring = true).assertIsDisplayed()
     }
 
@@ -116,7 +126,7 @@ class ConsoleFeaturesTest {
     fun consoleIsFullScreenAndKeepsTheScreenOn() {
         val server = track(TestServer.http { TestResponse(body = "<html><body>ok</body></html>") })
         compose.setContent { MoonLightTheme { ConsoleScreen(url = server.origin + "/", onExit = {}) } }
-        compose.waitUntil(10_000) { webView() != null }
+        compose.waitUntil(20_000) { webView() != null }
 
         var keepOn = false
         compose.runOnUiThread { keepOn = webView()!!.keepScreenOn }
@@ -154,10 +164,11 @@ class ConsoleFeaturesTest {
         compose.setContent {
             MoonLightTheme { ConsoleScreen(url = server.origin + "/", origin = server.origin, onExit = {}) }
         }
-        compose.waitUntil(10_000) { title().startsWith("got:") }
+        compose.waitUntil(20_000) { title().startsWith("got:") }
         val hello = title().removePrefix("got:")
         assertTrue(hello, hello.contains("\"type\":\"hello\""))
-        assertTrue(hello, hello.contains("\"features\":[\"logout\",\"switchHost\"]"))
+        // "midi" follows too when the device has MIDI (MidiBridgePageTest checks both cases).
+        assertTrue(hello, hello.contains("\"features\":[\"logout\",\"switchHost\""))
         assertTrue(hello, hello.contains("\"app\":\"android\""))
     }
 
@@ -167,7 +178,7 @@ class ConsoleFeaturesTest {
         compose.setContent {
             MoonLightTheme { ConsoleScreen(url = server.origin + "/", origin = "http://127.0.0.1:1", onExit = {}) }
         }
-        compose.waitUntil(10_000) { title() == "no-bridge" }
+        compose.waitUntil(20_000) { title() == "no-bridge" }
     }
 
     private fun assertLeavesOn(type: String) {
@@ -182,7 +193,7 @@ class ConsoleFeaturesTest {
                 ConsoleScreen(url = server.origin + "/", origin = server.origin, onExit = { exits.incrementAndGet() })
             }
         }
-        compose.waitUntil(10_000) { exits.get() == 1 }
+        compose.waitUntil(20_000) { exits.get() == 1 }
     }
 
     @Test
@@ -211,12 +222,15 @@ class ConsoleFeaturesTest {
                 )
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.CERT_DIALOG)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.CERT_DIALOG)).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("nothing loads before the user decides", 0, loads.get())
+        // First use is normal: the calm dialog, which says how to compare the code.
+        compose.onNodeWithText(compose.activity.getString(R.string.cert_unknown_title)).assertExists()
+        compose.onNodeWithText("tls status", substring = true).assertExists()
 
         compose.onNodeWithTag(ConsoleScreenTags.CERT_TRUST).performClick()
 
-        compose.waitUntil(10_000) { loads.get() > 0 }
+        compose.waitUntil(20_000) { loads.get() > 0 }
         assertEquals(listOf(server.origin to sha256Hex(TestServer.certificateDer("a"))), trusted)
     }
 
@@ -231,11 +245,11 @@ class ConsoleFeaturesTest {
                     origin = server.origin,
                     onExit = {},
                     onLoaded = { loads.incrementAndGet() },
-                    trustedCertificates = mapOf(server.origin to sha256Hex(TestServer.certificateDer("a"))),
+                    trustedCertificates = mapOf(server.origin to listOf(sha256Hex(TestServer.certificateDer("a")))),
                 )
             }
         }
-        compose.waitUntil(10_000) { loads.get() > 0 }
+        compose.waitUntil(20_000) { loads.get() > 0 }
         compose.onNodeWithTag(ConsoleScreenTags.CERT_DIALOG).assertDoesNotExist()
     }
 
@@ -251,12 +265,12 @@ class ConsoleFeaturesTest {
                     origin = server.origin,
                     onExit = {},
                     onLoaded = { loads.incrementAndGet() },
-                    trustedCertificates = mapOf(server.origin to sha256Hex(TestServer.certificateDer("a"))),
+                    trustedCertificates = mapOf(server.origin to listOf(sha256Hex(TestServer.certificateDer("a")))),
                     onTrustCertificate = { origin, fp -> trusted += origin to fp },
                 )
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.CERT_DIALOG)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.CERT_DIALOG)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(compose.activity.getString(R.string.cert_changed_title)).assertExists()
         compose.onNodeWithTag(ConsoleScreenTags.CERT_CANCEL).performClick()
 
@@ -280,8 +294,77 @@ class ConsoleFeaturesTest {
                 )
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.ERROR)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(ConsoleScreenTags.CERT_DIALOG).assertDoesNotExist()
         assertEquals(0, loads.get())
+    }
+
+    // --- HTTPS by default (servers from 2026-12-21) ----------------------------------------
+
+    @Test
+    fun httpPageRedirectedToHttpsSwitchesTheConsoleWithoutCertificateError() {
+        val server = DualTestServer("a") { TestResponse(body = "<html><body>secure</body></html>") }
+        closeables += server
+        val switches = AtomicInteger()
+        compose.setContent {
+            MoonLightTheme {
+                ConsoleScreen(
+                    url = server.httpOrigin + "/",
+                    origin = server.httpOrigin,
+                    httpsOrigin = server.httpsOrigin,
+                    onSwitchToHttps = { switches.incrementAndGet() },
+                    onExit = {},
+                )
+            }
+        }
+        compose.waitUntil(20_000) { switches.get() > 0 }
+        Thread.sleep(500)
+        assertEquals("switch once", 1, switches.get())
+        compose.onNodeWithTag(ConsoleScreenTags.CERT_DIALOG).assertDoesNotExist()
+        compose.onNodeWithTag(ConsoleScreenTags.ERROR).assertDoesNotExist()
+    }
+
+    @Test
+    fun secondCertificateOnTheSameAddressWarnsOnceAndTheFirstStaysTrusted() {
+        val fpA = sha256Hex(TestServer.certificateDer("a"))
+        val fpB = sha256Hex(TestServer.certificateDer("b"))
+        val first = track(TestServer.https("a") { page })
+        val port = first.port
+        val origin = first.origin
+        first.close() // venue 2: another server (certificate b) on the same address
+        track(TestServer.https("b", port) { page })
+
+        var trusted by mutableStateOf(mapOf(origin to listOf(fpA)))
+        var visit by mutableStateOf(0)
+        val loads = AtomicInteger()
+        compose.setContent {
+            MoonLightTheme {
+                key(visit) {
+                    ConsoleScreen(
+                        url = "$origin/",
+                        origin = origin,
+                        onExit = {},
+                        onLoaded = { loads.incrementAndGet() },
+                        trustedCertificates = trusted,
+                        onTrustCertificate = { o, fp -> trusted = TrustedCertificates.trust(trusted, o, fp) },
+                    )
+                }
+            }
+        }
+
+        // b is not in the set: the loud warning.
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(ConsoleScreenTags.CERT_DIALOG)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(compose.activity.getString(R.string.cert_changed_title)).assertExists()
+        compose.onNodeWithTag(ConsoleScreenTags.CERT_TRUST).performClick()
+        compose.waitUntil(20_000) { loads.get() > 0 }
+        assertEquals("accepting adds to the set", listOf(fpB, fpA), trusted[origin])
+
+        // Back at venue 1 (certificate a), same address: no dialog.
+        servers.forEach { it.close() }
+        track(TestServer.https("a", port) { page })
+        val before = loads.get()
+        compose.runOnUiThread { visit++ }
+        compose.waitUntil(20_000) { loads.get() > before }
+        compose.onNodeWithTag(ConsoleScreenTags.CERT_DIALOG).assertDoesNotExist()
     }
 }

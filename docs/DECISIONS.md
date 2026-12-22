@@ -119,3 +119,69 @@ Append-only: date — decision (rationale). Superseded decisions stay, with a la
   now scans only 23232). Servers still on 8080 are reached by typing `:8080`; recent entries saved with
   8080 keep it (shown as `host:8080`, removable). Release 0.2.0 (versionCode 2). Store texts and the
   privacy policy (re-dated 2026-11-25) mention 23232 — the published page must be updated.
+- 2026-12-22 — **HTTPS by default on the server (builds from 2026-12-21)**: the app adapts (0.3.0):
+  - One way to learn how a server answers (`ServerProbe`, shared): plain HTTP health, redirects not
+    followed; valid body = http server; a redirect to https on the same host and port, or a 400 (older
+    server with HTTPS on) = ask the same host and port over https; anything else = no server. A silent
+    host is asked once; a redirect to another host or port is never followed.
+  - The https health request accepts any certificate (it runs before the user accepted one); that TLS
+    is private to the probe (`HealthClient`): one connection, no cookie, health URL only. The WebView
+    and downloads stay pinned.
+  - "Find servers" lists https servers as https. Typed addresses: a scheme is respected (`http://`
+    still moves to https if the server redirects); without one the server is asked, and HTTPS is assumed
+    when nothing answers. Saved http servers are checked when opened and replaced in place by their
+    https address (no duplicate). The app never moves a server from https to http by itself.
+  - Console safety net: an http page redirected to https on the same host and port switches the console
+    to the https origin instead of showing a certificate error.
+  - `ServerAddress.label`: https is the normal case → `10.1.1.20`; http is spelled out → `http://10.1.1.20`.
+  - First-use certificate dialog is calm ("this is normal", compare with `tls status`, "Trust and
+    connect" prominent); the "unknown certificate for this address" warning stays loud (Cancel prominent).
+  - Accepted certificates: a set of up to 5 per origin (most recent first); a new one gets the loud
+    warning and is added, not replacing. `trusted_certificates.json` version 1 (one per origin) is read
+    as sets of one and written back as version 2. Downloads trust exactly the certificate the console's
+    page is using now (and only if it is in the set).
+  - Users notice, once per server that moves to https: the certificate dialog, a new login, and the web
+    UI's display preferences back to defaults (theme, language, faders per page) — cookie and
+    localStorage are per origin, and http and https are different origins.
+- 2026-12-22 — **MIDI controllers, part A (0.4.0)**, bridge feature `"midi"` (contract by the user,
+  server side already implemented; BRIEF §6). The app only transports: `android.media.midi` →
+  `midiPorts`/`midi` to the page. Shared, platform-free: `MidiFramer` (one per output port: running
+  status, split/joined messages, real-time bytes anywhere, sysex and system common skipped; only
+  0x80–0x9F/0xB0–0xCF kept), `MidiPortNames`, `MidiSession` (start/stop/pause/resume behind a
+  `MidiSource` interface), `MidiOutbox` (ordered queue; merges only consecutive values of the same knob).
+  Android: `AndroidMidiSource` (MidiManager; byte-stream transport API on 33+; virtual devices
+  excluded; all output ports opened), `MidiBridge` (per WebView; posts on the main thread with the
+  current page's reply proxy). Background = pause (page gets `midiPorts []`), foreground = resume.
+  Device names and properties are logged (tag `AndroidMidiSource`) to check what the tablet reports.
+- 2026-12-22 — **MIDI: copies across a controller's ports are dropped** (user's choice among three
+  options, after the tablet showed every SMC-PAD message twice): `MidiDuplicateFilter` per controller —
+  a message identical to one from another output port of the same controller less than 50 ms earlier,
+  not yet matched by a copy from this port, is dropped. Same-port repeats are never dropped. Android
+  delivers a controller's ports one at a time (a lock per opened device) so the filter needs no
+  threads of its own. Rejected: locking onto the first port that speaks (would lose controllers that
+  split pads and knobs across ports), reading port 0 only.
+- 2026-12-22 — MIDI part A checked on the real tablet (Galaxy Tab S10 FE, Android 17) with the user
+  and the SMC-PAD by USB-C: name "SINCO" (PRODUCT; NAME is "Jieli Technology SINCO", no connection
+  number), 3 output ports (0 and 1 mirrored, 2 silent), one line "Este aparelho"; no USB permission
+  dialog; plugging/unplugging does not restart the Activity (current configChanges suffice) and keeps
+  the name and mapping; stop, background (ports [] then the list again) and "Change server" close the
+  ports. Pads: notes 21–34, channel 1, velocity-sensitive, note off = 0x80 with velocity 64. Knobs:
+  control changes (31, 32, 36 seen) with **absolute** values 0–127, one step per click. Up to ~300
+  messages/s reached the page (before the copy filter).
+- 2026-12-22 — **MIDI controllers, part B (0.5.0)**, feature `"midiBluetooth"` (contract by the user;
+  BRIEF §6). Finding: CompanionDeviceManager with a BLE filter on the MIDI service UUID — works on the
+  tablet (Android 17), so no own scan and no location permission. `BLUETOOTH_CONNECT` asked on the first
+  "add" only; `BLUETOOTH`/`BLUETOOTH_ADMIN` up to API 30; `uses-feature` bluetooth, bluetooth_le,
+  companion_device_setup all `required="false"` (the BLUETOOTH permission alone would make Bluetooth
+  required on Play). Shared: `BluetoothMidi` interface, `BluetoothMidiMemory` (≤ 16, unique names,
+  stored in `bluetooth_midi.json`), `BluetoothMidiReconnector` (5 s retry, 20 s attempt timeout, stop
+  cancels everything, late answers closed). Android: `AndroidBluetoothMidi` (`openBluetoothDevice`; the
+  opened device is handed to `AndroidMidiSource`, which never reports/opens it again from the device
+  callback and turns its removal into a "dropped"), Bluetooth on/off by broadcast, forget →
+  `disassociate`. `midiBluetooth` is sent only when the status changed (Android reports one on/off
+  several times); explicit requests are always answered. Background closes Bluetooth connections too.
+- 2026-12-22 — Part B checked on the tablet with the user (the server card does not exist yet: the
+  messages were sent from the debug page): picker shows the SMC-PAD, name "SMC-PAD" (one output port
+  over BLE, no copies), pads/knobs as over USB, controller off/on and app restart reconnect within ~5 s,
+  Bluetooth off → `state:"off"`, on → reconnect; USB plugged while BLE connected → two ports ("SMC-PAD",
+  "SINCO"); forget → closed, gone, association removed, no reconnect.

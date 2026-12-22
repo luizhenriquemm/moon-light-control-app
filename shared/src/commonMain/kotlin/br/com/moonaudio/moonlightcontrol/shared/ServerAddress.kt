@@ -33,14 +33,15 @@ data class ServerAddress(
     val rootUrl: String get() = "$origin/"
 
     /**
-     * Short text for lists: `10.1.1.20`, `stage-pi.local:9000`, `https://[fe80::1]`. The default
-     * port (23232) and `http://` are left out.
+     * Short text for lists: `10.1.1.20`, `stage-pi.local:9000`, `http://[fe80::1]`. HTTPS is the
+     * normal case (servers from 2026-12-21 on), so only `http://` is shown; the default port (23232)
+     * is left out.
      */
     val label: String
         get() {
             val hostPart = if (':' in host) "[$host]" else host
             val portPart = if (port == DEFAULT_SERVER_PORT) "" else ":$port"
-            val schemePart = if (https) "https://" else ""
+            val schemePart = if (https) "" else "http://"
             return "$schemePart$hostPart$portPart"
         }
 
@@ -57,15 +58,31 @@ data class ServerAddress(
         /**
          * Parses what a user typed: `10.1.1.20`, `10.1.1.20:9000`, `stage-pi.local`, `fe80::1`,
          * `[fe80::1]:9000`, `https://10.1.1.20`, … Surrounding spaces are ignored, the port
-         * defaults to [DEFAULT_SERVER_PORT] (also with an explicit scheme), the scheme to `http`, and
-         * any path, query or fragment is dropped (the app always opens the server root).
+         * defaults to [DEFAULT_SERVER_PORT] (also with an explicit scheme), and any path, query or
+         * fragment is dropped (the app always opens the server root). Without a scheme the address
+         * is returned as `http` with [ParseResult.Valid.explicitScheme] false: the app then asks the
+         * server how it answers (see [ServerProbe]).
          */
-        fun parse(input: String): ParseResult {
+        fun parse(input: String): ParseResult = parse(input) { DEFAULT_SERVER_PORT }
+
+        /**
+         * The origin of an absolute `http`/`https` URL, such as a redirect's `Location`, with the
+         * scheme's own default port (80/443) when none is written, as a browser reads it. Null for
+         * anything else (relative URLs, other schemes, invalid hosts).
+         */
+        fun parseUrlOrigin(url: String): ServerAddress? {
+            if ("://" !in url) return null
+            val result = parse(url) { https -> if (https) 443 else 80 }
+            return (result as? ParseResult.Valid)?.address
+        }
+
+        private fun parse(input: String, missingPort: (https: Boolean) -> Int): ParseResult {
             var rest = input.trim()
             if (rest.isEmpty()) return ParseResult.Invalid(ParseError.EMPTY)
 
             var https = false
             val schemeEnd = rest.indexOf("://")
+            val explicitScheme = schemeEnd >= 0
             if (schemeEnd >= 0) {
                 https = when (rest.substring(0, schemeEnd).lowercase()) {
                     "http" -> false
@@ -108,13 +125,13 @@ data class ServerAddress(
             }
 
             val port = if (portText == null) {
-                DEFAULT_SERVER_PORT
+                missingPort(https)
             } else {
                 parsePort(portText) ?: return ParseResult.Invalid(ParseError.INVALID_PORT)
             }
 
             val host = canonicalHost(hostText) ?: return ParseResult.Invalid(ParseError.INVALID_HOST)
-            return ParseResult.Valid(ServerAddress(https, host, port))
+            return ParseResult.Valid(ServerAddress(https, host, port), explicitScheme)
         }
 
         private fun parsePort(text: String): Int? {
@@ -131,7 +148,8 @@ data class ServerAddress(
 }
 
 sealed interface ParseResult {
-    data class Valid(val address: ServerAddress) : ParseResult
+    /** [explicitScheme]: the text named `http://` or `https://` (to be respected as typed). */
+    data class Valid(val address: ServerAddress, val explicitScheme: Boolean = false) : ParseResult
     data class Invalid(val error: ParseError) : ParseResult
 }
 

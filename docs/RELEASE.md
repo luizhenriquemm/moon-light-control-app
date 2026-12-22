@@ -15,7 +15,11 @@ Publisher: the user as an individual (personal Play Console account). Package
 - [x] `./gradlew bundleRelease` → `androidApp/build/outputs/bundle/release/androidApp-release.aab`
       (versionCode 1, versionName 0.1.0), signed and verified; signed APK installed on the tablet.
       Bump `versionCode` for every upload. 2026-11-25: 0.2.0 (versionCode 2) — default port 23232;
-      republish the privacy policy (it names the port).
+      republish the privacy policy (it names the port). 2026-12-22: 0.3.0 (versionCode 3) — HTTPS by
+      default on the server (probe, certificate sets, http→https switch); check on the tablet first.
+      2026-12-22: 0.4.0 (versionCode 4) — MIDI controllers part A (feature "midi"); checked on the tablet.
+      2026-12-22: 0.5.0 (versionCode 5) — Bluetooth MIDI (feature "midiBluetooth"); republish the privacy
+      policy (MIDI/Bluetooth added). Data safety unchanged (no data collected).
 - [x] `LICENSE` (GPL-3.0 text) in the repo; "About" dialog (info button on the start screen):
       version, license, source link, © Moon Audio.
 - [x] App repository is public (the About dialog links to it).

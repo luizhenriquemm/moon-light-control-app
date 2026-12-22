@@ -3,6 +3,7 @@ package br.com.moonaudio.moonlightcontrol.testutil
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.Closeable
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.KeyStore
@@ -79,13 +80,18 @@ class TestServer private constructor(
         fun http(port: Int = 0, routes: (TestRequest) -> TestResponse): TestServer =
             TestServer(ServerSocket(port, 50, InetAddress.getByName("127.0.0.1")), https = false, routes = routes)
 
-        /** HTTPS with the self-signed test identity [identity] ("a" or "b"). */
-        fun https(identity: String = "a", routes: (TestRequest) -> TestResponse): TestServer {
+        /**
+         * HTTPS with the self-signed test identity [identity] ("a" or "b"). A fixed [port] lets a test
+         * put another certificate behind the same origin after closing the first server.
+         */
+        fun https(identity: String = "a", port: Int = 0, routes: (TestRequest) -> TestResponse): TestServer {
             val keyStore = loadKeyStore(identity)
             val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
             kmf.init(keyStore, PASSWORD.toCharArray())
             val context = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
-            val socket = context.serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+            val socket = context.serverSocketFactory.createServerSocket()
+            socket.reuseAddress = true
+            socket.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50)
             return TestServer(socket, https = true, routes = routes)
         }
 

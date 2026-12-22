@@ -71,10 +71,17 @@ App-level state (not per host): `lastHostId` and whether the user left it explic
 
 ## 4. Facts about the server (the app must respect them)
 
-- Default port **23232** (8080 until 2026-11-25; the app follows: DECISIONS 2026-11-25), listens on all interfaces, IPv4 and IPv6. Plain **HTTP by default**. Optional
-  HTTPS on the same port, often with a **self-signed** certificate (`sudo moonlightcontrol tls enable
-  --self-signed`): ECDSA P-256, valid 2020-2049, names = the host's IPs, hostname, `hostname.local`,
-  localhost. Hosts with avahi (Raspberry Pi OS) answer at `<hostname>.local`.
+- Default port **23232** (8080 until 2026-11-25; the app follows: DECISIONS 2026-11-25), listens on all
+  interfaces, IPv4 and IPv6. Hosts with avahi (Raspberry Pi OS) answer at `<hostname>.local`.
+- **HTTPS by default** (server builds from 2026-12-21 on), on the same port as HTTP: the server looks at
+  the first byte of each connection. With HTTPS on, every plain HTTP request (health included) gets
+  `307 Temporary Redirect` to the same address with `https://` (`Cache-Control: no-store`); there is no
+  JSON over plain HTTP. The certificate is **self-signed** (ECDSA P-256, valid 2020-2049), made at the
+  first start and kept, so its SHA-256 stays the same across restarts, upgrades and IP changes; it
+  changes only with `tls enable --self-signed` or the admin's own certificate. The server shows the
+  fingerprint (upper-case hex pairs with `:`, the app's format) in `sudo moonlightcontrol tls status`
+  and in its log. An admin can turn HTTPS off; older servers are plain HTTP; an older server with HTTPS
+  on answers plain HTTP with `400 Bad Request`. The app works with all of them (DECISIONS 2026-12-22).
 - `GET /api/v1/health` is **public** (no login): `{"status":"ok","version":"…","commit":"…",
   "uptimeSeconds":123}`. Use it for Test, status dots and discovery. Nothing else is needed from the API.
 - The web UI is a single-page app at `/` (hash routing: `#/map`, `#/faders`, `#/scenes`, `#/fixtures`,
@@ -113,10 +120,15 @@ App-level state (not per host): `lastHostId` and whether the user left it explic
   from `Content-Disposition` (parse `filename*=UTF-8''…`; `URLUtil.guessFileName` loses accents).
 - **File chooser** (show import): implement `WebChromeClient.onShowFileChooser` with an Activity Result
   (`OpenDocument`, MIME `*/*` — `.mlcshow` has no registered type).
-- **Self-signed HTTPS**: never call `handler.proceed()` blindly in `onReceivedSslError`. Trust on first
-  use: show the certificate's SHA-256 fingerprint, let the user accept, store it in the host
-  (`certSha256`) and proceed only when it matches; on mismatch, warn loudly. Verify that the WebSocket
-  (`wss://`) is accepted after the page's certificate decision (to test early in milestone 3).
+- **Self-signed HTTPS** (the normal case since 2026-12-21): never call `handler.proceed()` blindly in
+  `onReceivedSslError`. Trust on first use: show the certificate's SHA-256 fingerprint in a calm dialog
+  (compare with `sudo moonlightcontrol tls status`), store it for the origin and proceed only when it
+  matches. An origin keeps a small **set** of accepted certificates (5): the same IP can be different
+  servers at different venues. A certificate outside the set gets a loud warning; accepting it adds it.
+  Downloads trust exactly the certificate the page is using. A page opened over http that the server
+  redirects to https on the same host and port switches the console to the https origin (bridge and
+  trust go with the origin). Verify that the WebSocket (`wss://`) is accepted after the page's
+  certificate decision (still to check on the real tablet).
 - **Full screen**: edge-to-edge + hide system bars (`WindowInsetsControllerCompat`, transient bars by
   swipe). Keep screen on with `FLAG_KEEP_SCREEN_ON` while the console is shown (setting).
 - Orientation: landscape by default (the UI is designed for it); setting to follow the sensor.
@@ -158,6 +170,55 @@ own, the list of saved / found servers.
 | web → app | `{"v":1,"type":"logout"}` | the user **explicitly** logged out (this device, or "log out everywhere"), sent after the server confirmed (cookie already cleared). App: go back to the host list; `CookieManager.flush()`; no auto-open. |
 | web → app | `{"v":1,"type":"switchHost"}` | the user chose "Change server" (login kept). App: back to the host list, cookies untouched, no auto-open. |
 
+#### MIDI controllers — feature `"midi"` (part A, app 0.4.0; server side implemented 2026-12-21)
+
+Android's WebView has no Web MIDI: the app reads controllers with `android.media.midi` and only
+transports raw messages; the server interprets them (mappings live on the server's MIDI screen).
+`hello` lists `"midi"` only when the device has `PackageManager.FEATURE_MIDI`.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| web → app | `{"v":1,"type":"midiStart"}` | start reading; the app answers `midiPorts` at once, even empty. Twice in a row = `midiPorts` again, nothing opened twice. |
+| web → app | `{"v":1,"type":"midiStop"}` | stop: close everything, send nothing more. A new page load, a reload, leaving the console and a dead renderer count as `midiStop` (the page sends `midiStart` again after each load). |
+| app → web | `{"v":1,"type":"midiPorts","ports":["SMC-PAD"]}` | every controller connected now (USB and Bluetooth together), after `midiStart` and on every change (`[]` = none). Sent before the first `midi` of a new port. |
+| app → web | `{"v":1,"type":"midi","port":"SMC-PAD","data":[144,36,100]}` | one complete message, bytes 0–255; `port` is a name of the last `midiPorts`. |
+
+- Only notes, control changes and program changes (status 0x80–0x9F, 0xB0–0xCF) are sent; clock,
+  active sensing, sysex, aftertouch, pitch bend… are dropped. A note on with velocity 0 is passed as it
+  came. Order is kept; notes are never dropped or merged; when the page falls behind, a control change
+  may replace the one queued right before it for the same knob.
+- One controller = one port, named from `PROPERTY_PRODUCT`, then `PROPERTY_NAME` (Bluetooth: the
+  device name), trimmed, "MIDI" when none, ≤ 100 characters, unique ("SMC-PAD #2"), ≤ 16 devices.
+  Every output port of the controller is read (one framer each) and sent under its name. Virtual
+  devices (other apps) are left out. A controller that mirrors its output on several ports (the
+  SMC-PAD over USB plays everything on ports 0 and 1) is heard once: a message identical to one from
+  another port of the same controller within 50 ms is a copy and is dropped; messages from the same
+  port are never dropped (decided with the user, 2026-12-22).
+- App in the background: reading stops and the page gets `midiPorts []` (the server releases what was
+  held); back in the foreground the app reads again and sends the real list.
+
+#### Bluetooth LE MIDI controllers — feature `"midiBluetooth"` (part B, app 0.5.0; the server's "Bluetooth on this device" card is being built)
+
+Android offers a BLE MIDI controller to MidiManager only after an app opens it
+(`MidiManager.openBluetoothDevice`); it cannot be paired from Android's Bluetooth settings. The app
+finds it once with Android's own companion device picker (CompanionDeviceManager, filter on the BLE
+MIDI service `03B80E5A-EDE8-4B33-A751-6CE34EC4C700`, no scan or location permission), remembers it
+(address + name, up to 16) and, while reading, opens it again (every 5 s on failure or drop); once open
+it is read exactly like part A. `hello` lists `"midiBluetooth"` (with `"midi"`) only when the device
+has Bluetooth LE, MIDI and companion device setup.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| web → app | `{"v":1,"type":"midiBluetoothList"}` | answer `midiBluetooth` at once |
+| app → web | `{"v":1,"type":"midiBluetooth","state":"on","devices":[{"id":"FE:9B:A7:A0:1A:8D","name":"SMC-PAD","connected":true}]}` | after `midiStart`, after `midiBluetoothList`, after `midiBluetoothAdd`/`Forget` and on every change. `state`: `on`, `off` (Bluetooth off), `denied` (permission refused), `unsupported`. |
+| web → app | `{"v":1,"type":"midiBluetoothAdd"}` | ask `BLUETOOTH_CONNECT` the first time (Android 12+), ask to turn Bluetooth on if off, open Android's picker; picked → remembered and (while reading) connected; cancelled/refused/full → `midiBluetooth` unchanged |
+| web → app | `{"v":1,"type":"midiBluetoothForget","id":"FE:9B:A7:A0:1A:8D"}` | close, forget, remove the companion association; an invalid address is ignored |
+
+- List/Add/Forget work without `midiStart`; connecting happens only between `midiStart` and `midiStop`
+  (and not in the background). The `name` is the one in `midiPorts` while connected (unique among the
+  remembered controllers). A controller on USB and Bluetooth at once is two ports with different names
+  (SMC-PAD: "SINCO" over USB, "SMC-PAD" over Bluetooth): not merged, on purpose.
+
 Not sent on a login that **expires or is ended elsewhere** (HTTP 401, WebSocket close 4401): then the web
 UI shows its own login screen, as in a browser — the user most likely wants to sign in to the same
 server again. A "Change server" link on that login screen (below) still lets them leave.
@@ -181,8 +242,8 @@ its `docs/API.md`, section "Android app bridge".
 ### Security
 
 - Only the current host's exact origin gets `MoonLightApp`; messages from any other origin are ignored.
-- The bridge carries navigation commands only. The app never passes cookies, tokens or passwords to the
-  page, and the page can't ask the app to do anything outside the table above.
+- The bridge carries navigation commands and MIDI messages only. The app never passes cookies, tokens
+  or passwords to the page, and the page can't ask the app to do anything outside the tables above.
 
 ### Testing
 
@@ -198,9 +259,12 @@ its `docs/API.md`, section "Android app bridge".
 
 The server does not advertise itself (no mDNS service yet). Practical options:
 
-1. Scan the tablet's current Wi-Fi subnet (usually a /24) on port 8080: `GET /api/v1/health` with a short
-   timeout (~300 ms), ~32 requests in parallel; list hits with their version. Then also try the
-   `.local` names of known hosts.
+1. Scan the tablet's current Wi-Fi subnet (usually a /24) on port 23232: `GET /api/v1/health` with a
+   short timeout, many hosts in parallel; list hits with their version. Each host is asked over plain
+   HTTP without following redirects; a redirect to https on the same host and port, or a `400`, means
+   "ask the same host and port over HTTPS" (that one public request accepts any certificate: it happens
+   before the user accepted one). A silent host is asked once. The same check is used for typed
+   addresses and saved http servers (`ServerProbe`). Later: also try the `.local` names of known hosts.
 2. Later, if the server repo adds an mDNS/DNS-SD advertisement (e.g. `_moonlightcontrol._tcp`), use
    `NsdManager` instead. That is a server change: note it in OPEN_QUESTIONS for the user.
 

@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,12 +17,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.moonaudio.moonlightcontrol.LocalNetworkAccess
+import br.com.moonaudio.moonlightcontrol.data.ProbeTimeouts
 import br.com.moonaudio.moonlightcontrol.data.RecentServersStore
 import br.com.moonaudio.moonlightcontrol.data.ServerDiscovery
 import br.com.moonaudio.moonlightcontrol.data.TrustedCertificatesStore
-import br.com.moonaudio.moonlightcontrol.data.trustedCertificatesDataStore
+import br.com.moonaudio.moonlightcontrol.data.healthGet
 import br.com.moonaudio.moonlightcontrol.data.recentServersDataStore
+import br.com.moonaudio.moonlightcontrol.data.trustedCertificatesDataStore
 import br.com.moonaudio.moonlightcontrol.shared.ServerAddress
+import br.com.moonaudio.moonlightcontrol.shared.ServerProbe
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -50,13 +54,16 @@ fun MoonLightApp() {
     // The opened server; null = start screen. Survives process recreation.
     var consoleAddress by rememberSaveable(stateSaver = AddressSaver) { mutableStateOf(null) }
     // What to do once the local network permission is granted: open a server, or scan.
-    var pendingAddress by rememberSaveable(stateSaver = AddressSaver) { mutableStateOf(null) }
+    var pendingRequest by remember { mutableStateOf<OpenRequest?>(null) }
     var pendingScan by rememberSaveable { mutableStateOf(false) }
     var localNetworkDenied by rememberSaveable { mutableStateOf(false) }
 
     // Discovery results live as long as the app does (also while a server is open).
     var discoveryUi by remember { mutableStateOf(DiscoveryUi()) }
     var scanJob by remember { mutableStateOf<Job?>(null) }
+    // Checking how a server answers (http or https) before opening it.
+    var connecting by remember { mutableStateOf<ServerAddress?>(null) }
+    var connectJob by remember { mutableStateOf<Job?>(null) }
 
     fun startScan() {
         val ranges = discovery.ranges()
@@ -74,12 +81,38 @@ fun MoonLightApp() {
         }
     }
 
-    fun open(target: ServerAddress) {
+    fun showConsole(target: ServerAddress) {
+        connecting = null
+        consoleAddress = target
+    }
+
+    /**
+     * Opens [request]: https and found servers directly; http (typed or saved) after asking the
+     * server how it answers now (ServerProbe). A saved http server that moved to https is replaced
+     * in the recent list by its https address.
+     */
+    fun open(request: OpenRequest) {
         scanJob?.cancel() // leave the network to the console
         if (discoveryUi.status == DiscoveryUi.Status.SCANNING) {
             discoveryUi = discoveryUi.copy(status = DiscoveryUi.Status.IDLE)
         }
-        consoleAddress = target
+        connectJob?.cancel()
+        val address = request.address
+        if (address.https || request.source == OpenRequest.Source.FOUND) {
+            showConsole(address)
+            return
+        }
+        connecting = address
+        connectJob = scope.launch {
+            val resolved = ServerProbe.resolveForOpening(
+                address,
+                assumeHttpsIfSilent = request.source == OpenRequest.Source.TYPED,
+            ) { healthGet(it, network = null, timeouts = ProbeTimeouts.OPEN) }
+            if (request.source == OpenRequest.Source.RECENT && resolved != address) {
+                store.replace(address, resolved)
+            }
+            showConsole(resolved)
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -87,10 +120,10 @@ fun MoonLightApp() {
     ) { granted ->
         localNetworkDenied = !granted
         if (granted) {
-            pendingAddress?.let(::open)
+            pendingRequest?.let(::open)
             if (pendingScan) startScan()
         }
-        pendingAddress = null
+        pendingRequest = null
         pendingScan = false
     }
 
@@ -108,15 +141,26 @@ fun MoonLightApp() {
 
     val address = consoleAddress
     if (address != null) {
-        ConsoleScreen(
-            url = address.rootUrl,
-            origin = address.origin,
-            onExit = { consoleAddress = null },
-            // A server goes to the recent list once its page actually loaded.
-            onLoaded = { scope.launch { store.recordSuccess(address) } },
-            trustedCertificates = trustedCertificates,
-            onTrustCertificate = { origin, fingerprint -> scope.launch { certificates.trust(origin, fingerprint) } },
-        )
+        // A new console (WebView, bridge, trust) for every origin.
+        key(address) {
+            val httpsVersion = if (address.https) null else address.copy(https = true)
+            ConsoleScreen(
+                url = address.rootUrl,
+                origin = address.origin,
+                onExit = { consoleAddress = null },
+                // A server goes to the recent list once its page actually loaded.
+                onLoaded = { scope.launch { store.recordSuccess(address) } },
+                trustedCertificates = trustedCertificates,
+                onTrustCertificate = { origin, fingerprint -> scope.launch { certificates.trust(origin, fingerprint) } },
+                httpsOrigin = httpsVersion?.origin,
+                onSwitchToHttps = {
+                    if (httpsVersion != null) {
+                        scope.launch { store.replace(address, httpsVersion) }
+                        consoleAddress = httpsVersion
+                    }
+                },
+            )
+        }
     } else {
         ConnectScreen(
             recentServers = recentServers,
@@ -124,7 +168,8 @@ fun MoonLightApp() {
             discovery = discoveryUi,
             onFindServers = { withLocalNetwork(onAsk = { pendingScan = true }) { startScan() } },
             localNetworkDenied = localNetworkDenied,
-            onOpen = { target -> withLocalNetwork(onAsk = { pendingAddress = target }) { open(target) } },
+            connecting = connecting,
+            onOpen = { request -> withLocalNetwork(onAsk = { pendingRequest = request }) { open(request) } },
             onOpenAppSettings = {
                 context.startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)

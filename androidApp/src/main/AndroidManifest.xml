@@ -7,6 +7,21 @@
     <!-- Android 17+: required for any traffic to the LAN, including the WebView's (BRIEF §5). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- MIDI controllers (BRIEF §6, feature "midi"): optional, so devices without MIDI still install
+         the app (it then does not announce "midi"). USB MIDI needs no permission. -->
+    <uses-feature android:name="android.software.midi" android:required="false" />
+
+    <!-- Bluetooth LE MIDI controllers (BRIEF §6, feature "midiBluetooth"). Found with Android's own
+         companion device picker, so no scan and no location permission. BLUETOOTH_CONNECT (Android 12+)
+         is asked the first time the user adds a controller, never at start. -->
+    <!-- The BLUETOOTH permission would otherwise imply Bluetooth is required (store filtering). -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

@@ -77,16 +77,18 @@ class DiscoveryTest {
         val result = Discovery.scan(
             hosts = hosts,
             parallelism = hosts.size, // all at once, so the answer order is decided by the delays
-            probe = { address ->
+            probe = { host, port ->
                 // Later hosts answer first, to check that the result is still in host order.
-                delay(1000L - address.host.substringAfterLast('.').toLong())
-                if (address.host in answering) health else null
+                delay(1000L - host.substringAfterLast('.').toLong())
+                // One https server and one plain http server.
+                if (host in answering) DiscoveredServer(ServerAddress(host == "10.1.1.200", host, port), health) else null
             },
             onFound = { found += it.address.host },
         )
         assertEquals(listOf("10.1.1.7", "10.1.1.200"), result.map { it.address.host })
         assertEquals(listOf("10.1.1.200", "10.1.1.7"), found) // reported as they answer
-        assertEquals(ServerAddress(false, "10.1.1.200", 23232), result[1].address)
+        assertEquals(ServerAddress(true, "10.1.1.200", 23232), result[1].address)
+        assertEquals(ServerAddress(false, "10.1.1.7", 23232), result[0].address)
         assertEquals(health, result[1].health)
     }
 
@@ -97,7 +99,7 @@ class DiscoveryTest {
         Discovery.scan(
             hosts = (1..100).map { "10.0.0.$it" },
             parallelism = 8,
-            probe = {
+            probe = { _, _ ->
                 inFlight++
                 maxInFlight = maxOf(maxInFlight, inFlight)
                 delay(10)
@@ -111,7 +113,7 @@ class DiscoveryTest {
     @Test
     fun scanUsesTheGivenPort() = runTest {
         val ports = mutableSetOf<Int>()
-        Discovery.scan(hosts = listOf("10.0.0.1"), port = 9000, probe = { ports += it.port; null })
+        Discovery.scan(hosts = listOf("10.0.0.1"), port = 9000, probe = { _, port -> ports += port; null })
         assertEquals(setOf(9000), ports)
     }
 

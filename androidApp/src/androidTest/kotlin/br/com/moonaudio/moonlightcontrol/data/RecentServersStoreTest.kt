@@ -66,6 +66,21 @@ class RecentServersStoreTest {
     }
 
     @Test
+    fun serverThatMovedToHttpsIsReplacedInPlace() = runBlocking {
+        val store = openStore()
+        store.recordSuccess(ServerAddress(false, "10.1.1.1"))
+        clock = 2_000
+        store.recordSuccess(ServerAddress(false, "10.1.1.2"))
+        store.replace(ServerAddress(false, "10.1.1.1"), ServerAddress(true, "10.1.1.1"))
+        scopes.forEach { it.cancel() }
+        val reopened = openStore().servers.first()
+        assertEquals(
+            listOf(ServerAddress(false, "10.1.1.2"), ServerAddress(true, "10.1.1.1")),
+            reopened.map { it.address },
+        )
+    }
+
+    @Test
     fun corruptedFileStartsEmptyAndIsReplaced() = runBlocking {
         file.writeText("{definitely not json")
         val store = openStore()

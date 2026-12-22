@@ -27,6 +27,11 @@ class RecentServersStore(
     suspend fun remove(address: ServerAddress) {
         dataStore.updateData { RecentServers.remove(it, address) }
     }
+
+    /** [old] moved to [new] (http → https): same place in the list, no duplicate. */
+    suspend fun replace(old: ServerAddress, new: ServerAddress) {
+        dataStore.updateData { RecentServers.replace(it, old, new) }
+    }
 }
 
 object RecentServersSerializer : Serializer<List<RecentServer>> {

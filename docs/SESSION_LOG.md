@@ -74,3 +74,46 @@
   bundle built and signed; 63 unit tests, 43 device tests (API 37 emulator; tablet not attached), lint
   clean. Not tested live: the PC server was off. To do by the user: upload the new .aab, republish
   the privacy policy.
+
+## 2026-12-22 — HTTPS by default on the server (0.3.0)
+- Server builds from 2026-12-21 use HTTPS by default (307 from http, self-signed certificate kept
+  across restarts, fingerprint shown by `tls status`). App adapted: `ServerProbe` (shared, 18 tests),
+  `HealthClient` (probe transport, permissive TLS private to the health request), discovery/typed/
+  recent servers use it, console switches http→https on redirect, label shows only `http://`, calm
+  first-use dialog, certificate sets per origin with migration of the stored file, downloads pinned to
+  the page's current certificate.
+- Tests: 91 unit, 54 device (API 37 emulator; tablet not attached) incl. a dual HTTP/HTTPS test server
+  on one port (first-byte sniffing, like the real server); lint clean. Release 0.3.0 (versionCode 3)
+  bundle built and signed. Real-tablet check with the user still to do (see OPEN_QUESTIONS).
+
+## 2026-12-22 — MIDI controllers, part A (0.4.0)
+- Feature `"midi"` in the bridge: `midiStart`/`midiStop` → `midiPorts`/`midi`. Shared: framer, port
+  names, session, outbox (+46 tests). Android: `AndroidMidiSource`, `MidiBridge`, console wiring (new page,
+  leaving, renderer gone = stop; background = pause with `midiPorts []`), manifest
+  `uses-feature android.software.midi required=false`.
+- Tests: 137 unit, 59 device on the API 37 emulator incl. `MidiBridgePageTest` (a TestServer page with a
+  fake source: ports then messages, nothing after midiStop or a new load, no bridge for another origin,
+  no "midi" without a source). One full run had 2 certificate tests time out right after the emulator
+  booted; they passed on reruns (waits raised to 20 s). Lint clean. 0.4.0 (versionCode 4) built and
+  signed. Tablet check with the user pending (OPEN_QUESTIONS); 0.3.0 (HTTPS) check also still pending.
+- Tablet check of part A with the user (Android 17, SMC-PAD by USB-C, server at 10.1.1.77 with HTTPS,
+  debug build over wireless adb): every message arrived twice — the SMC-PAD mirrors ports 0 and 1. The
+  user chose to drop cross-port copies: `MidiDuplicateFilter` (+9 tests, +1 session test). Then: each
+  message once; name "SINCO" stable across replug; no Activity restart; no USB permission; stop,
+  background and "Change server" close the ports. Knobs send absolute 0–127. Also verified: wss works
+  with the accepted self-signed certificate (0.3.0). Gates on the tablet: 147 unit + 59 device tests,
+  lint clean; 0.4.0 rebuilt and signed.
+
+## 2026-12-22 — MIDI controllers, part B (0.5.0)
+- Feature `"midiBluetooth"`: list/add/forget → `midiBluetooth`. Shared: `BluetoothMidi`,
+  `BluetoothMidiMemory`, `BluetoothMidiReconnector` (+21 tests incl. bridge messages). Android:
+  `AndroidBluetoothMidi` (CompanionDeviceManager picker, `openBluetoothDevice`, reconnect, state
+  receiver, disassociate), `BluetoothMidiStore`, `AndroidMidiSource` hand-over of app-opened BLE devices,
+  `MidiBridge` handling, console launchers (permission, enable, picker), manifest.
+- On the tablet (Android 17) driving the bridge from the debug page: the SMC-PAD was picked in Android's
+  dialog and read over BLE as "SMC-PAD" (no copies); reconnect after controller off/on, Bluetooth off/on
+  and app restart; forget removes everything. Fixed on the way: repeated identical `midiBluetooth` on
+  Bluetooth state changes; the BLUETOOTH permission making Bluetooth a required feature; a page test that
+  read the page too early under load. Gates on the tablet: 168 unit + 62 device tests, lint clean;
+  0.5.0 (versionCode 5) built and signed.
+- Handoff prompt for the server repo written: docs/server-handoff/bluetooth-card.md (Bluetooth card + doubled USB messages).

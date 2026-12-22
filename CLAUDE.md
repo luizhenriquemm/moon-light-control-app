@@ -12,13 +12,18 @@ between venues (church, rehearsal room, home…). Personal use first; to be publ
 Full brief, server facts and milestones: [docs/BRIEF.md](docs/BRIEF.md). Read it before working.
 
 ## Current state
-2026-11-25: milestones 1, 3 and 4 (discovery) done, milestone 2 partly (recent servers list).
+2026-12-22: milestones 1, 3 and 4 (discovery) done, milestone 2 partly (recent servers list).
 Start screen: recent servers (≤ 5), "Find servers" subnet scan, typed address. Console: full screen,
 screen kept on, error view, show export/import, self-signed HTTPS trust on first use, app bridge
-(logout / Change server). targetSdk 37 with `ACCESS_LOCAL_NETWORK`. Default server port **23232**
-(2026-11-25, was 8080). Release 0.2.0 (versionCode 2) built and signed with the user's upload key; 0.1.0
-is on the Play internal test. Store assets/texts/screenshots in docs/store. Next: the user's Play
-Console steps — see docs/RELEASE.md.
+(logout / Change server). targetSdk 37 with `ACCESS_LOCAL_NETWORK`. Default server port **23232**.
+Servers use **HTTPS by default** since 2026-12-21: the app asks each server how it answers
+(`ServerProbe`), trusts self-signed certificates on first use (a set per origin) and switches http→https
+by itself. MIDI controllers: part A (feature "midi": USB and any controller Android offers; copies
+mirrored across a controller's ports dropped) and part B (feature "midiBluetooth": BLE MIDI found with
+Android's companion picker, remembered, reconnected) checked on the tablet with the user; release 0.5.0
+(versionCode 5) built and signed. Next: the server's "Bluetooth on this device" card (server repo; prompt in
+docs/server-handoff/bluetooth-card.md), then
+redo part B's tablet steps with it — see docs/OPEN_QUESTIONS.md and docs/RELEASE.md.
 
 ## Commands (Windows, Git Bash)
 New shells may lack the user env vars: prefix with

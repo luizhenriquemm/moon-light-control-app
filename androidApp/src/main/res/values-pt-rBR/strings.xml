@@ -5,6 +5,7 @@
     <string name="connect_address_hint">ex.: 10.1.1.20 ou stage-pi.local</string>
     <string name="connect_open">Abrir</string>
 
+    <string name="connect_connecting">Conectando a %1$s…</string>
     <string name="connect_error_empty">Digite o endereço do servidor.</string>
     <string name="connect_error_scheme">Só são aceitos endereços http:// e https://.</string>
     <string name="connect_error_host">Este endereço de servidor não é válido.</string>
@@ -31,12 +32,12 @@
     <string name="download_saved">Salvo: %1$s</string>
     <string name="download_failed">Não foi possível salvar %1$s</string>
 
-    <string name="cert_unknown_title">Confiar neste servidor?</string>
-    <string name="cert_unknown_message">%1$s usa um certificado próprio (autoassinado). Confie apenas se este for o seu servidor MoonLightControl.\n\nImpressão digital do certificado (SHA-256):\n%2$s</string>
-    <string name="cert_changed_title">O certificado do servidor mudou!</string>
-    <string name="cert_changed_message">%1$s apresentou um certificado diferente do que você aceitou antes. Alguém pode estar se passando pelo servidor. Continue apenas se você mesmo trocou o certificado do servidor.\n\nAceito antes:\n%2$s\n\nApresentado agora:\n%3$s</string>
-    <string name="cert_trust">Confiar</string>
-    <string name="cert_trust_new">Confiar no novo certificado</string>
+    <string name="cert_unknown_title">Primeira conexão com este servidor</string>
+    <string name="cert_unknown_message">%1$s se identifica com um certificado próprio, o que é normal num servidor MoonLightControl da sua rede.\n\nPara ter certeza de que é o seu servidor, compare este código com o que aparece em \"sudo moonlightcontrol tls status\" no servidor:\n\n%2$s\n\nO app guarda a sua resposta e não vai perguntar de novo para este servidor.</string>
+    <string name="cert_changed_title">Certificado desconhecido para este endereço!</string>
+    <string name="cert_changed_message">%1$s apresentou um certificado que não é nenhum dos que você aceitou antes para este endereço. Alguém pode estar se passando pelo seu servidor. Continue só se souber o motivo, por exemplo o servidor de outro local usa o mesmo endereço, ou o certificado do servidor foi trocado. Compare com \"sudo moonlightcontrol tls status\" no servidor.\n\nAceito antes (o mais recente):\n%2$s\n\nApresentado agora:\n%3$s</string>
+    <string name="cert_trust">Confiar e conectar</string>
+    <string name="cert_trust_new">Confiar também neste certificado</string>
     <string name="cert_cancel">Cancelar</string>
 
     <string name="about">Sobre</string>

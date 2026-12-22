@@ -55,6 +55,38 @@ class RecentServersTest {
     }
 
     @Test
+    fun replaceKeepsPlaceAndTime() {
+        var list = emptyList<RecentServer>()
+        list = RecentServers.recordSuccess(list, addr("10.1.1.1"), now = 1)
+        list = RecentServers.recordSuccess(list, addr("10.1.1.2"), now = 2)
+        list = RecentServers.recordSuccess(list, addr("10.1.1.3"), now = 3)
+        val moved = RecentServers.replace(list, addr("10.1.1.2"), addr("10.1.1.2", https = true))
+        assertEquals(
+            listOf(addr("10.1.1.3"), addr("10.1.1.2", https = true), addr("10.1.1.1")),
+            moved.map { it.address },
+        )
+        assertEquals(listOf(3L, 2L, 1L), moved.map { it.lastConnectedAt })
+    }
+
+    @Test
+    fun replaceNeverLeavesADuplicate() {
+        var list = emptyList<RecentServer>()
+        list = RecentServers.recordSuccess(list, addr("10.1.1.2", https = true), now = 1)
+        list = RecentServers.recordSuccess(list, addr("10.1.1.9"), now = 2)
+        list = RecentServers.recordSuccess(list, addr("10.1.1.2"), now = 3)
+        val moved = RecentServers.replace(list, addr("10.1.1.2"), addr("10.1.1.2", https = true))
+        assertEquals(listOf(addr("10.1.1.2", https = true), addr("10.1.1.9")), moved.map { it.address })
+        assertEquals(3L, moved.first().lastConnectedAt)
+    }
+
+    @Test
+    fun replaceOfAnUnknownServerChangesNothing() {
+        val list = RecentServers.recordSuccess(emptyList(), addr("10.1.1.1"), now = 1)
+        assertEquals(list, RecentServers.replace(list, addr("10.9.9.9"), addr("10.9.9.9", https = true)))
+        assertEquals(list, RecentServers.replace(list, addr("10.1.1.1"), addr("10.1.1.1")))
+    }
+
+    @Test
     fun encodeDecodeRoundTrip() {
         var list = emptyList<RecentServer>()
         list = RecentServers.recordSuccess(list, addr("10.1.1.1"), now = 100)
